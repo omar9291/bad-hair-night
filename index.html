@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<meta name="description" content="Bad Hair Night. A night hair salon for monsters, for one to four players.">
+<meta name="theme-color" content="#11191b">
+<title>BAD HAIR NIGHT</title>
+<link rel="icon" type="image/png" href="./icon.png">
+<link rel="preload" href="./fonts/EricaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="./fonts/BigShoulders-Bold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="The salon"></canvas>
+<div id="hud" hidden></div>
+<main id="ui"></main>
+<p id="boot">Sharpening scissors</p>
+<p id="boot-error" role="alert"></p>
+<noscript><p class="nojs">Bad Hair Night needs JavaScript. Switch it on and reload the page.</p></noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
