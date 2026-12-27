@@ -19,6 +19,7 @@
 <div id="hud" hidden></div>
 <main id="ui"></main>
 <p id="boot">Sharpening scissors</p>
+<script>try { if (JSON.parse(localStorage['deadends.settings']).lang === 'de') { document.documentElement.lang = 'de'; document.getElementById('boot').textContent = 'Schere wird geschärft' } } catch { }</script>
 <p id="boot-error" role="alert"></p>
 <noscript><p class="nojs">Bad Hair Night needs JavaScript. Switch it on and reload the page.</p></noscript>
 <script type="module" src="./src/main.js"></script>

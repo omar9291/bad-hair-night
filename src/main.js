@@ -6,7 +6,8 @@ import { makeUI } from './ui.js'
 import { makeAudio } from './audio.js'
 import { makeInput } from './input.js'
 import { save } from './save.js'
-const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), canvas = $('#view'), set = save.settings
+import { T, setLang } from './lang.js'
+const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), canvas = $('#view'), set = save.settings; setLang(set.lang)
 const G = { mode: 'load', solo: false, photos: {}, seen: new Set(save.get('seen', [])), hold: null, back: null, match: null, micAsked: false, pending: null }
 let view, s, ui, audio, input, last = performance.now(), poseT = 0
 const cleanName = n => String(n || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14)
@@ -46,7 +47,8 @@ const ON = {
   resume: () => play(), help: () => { G.back = [G.mode, ui.screen]; mode(G.mode === 'play' ? 'pause' : G.mode); ui.show('help', { seen: [...G.seen] }) }, settings: () => { G.back = [G.mode, ui.screen]; ui.show('settings', { ...set }) },
   back: () => { if (G.mode === 'error') return (G.after || title)(); const b = G.back; G.back = null; if (b?.[0] === 'pause' || b?.[0] === 'play') { mode('play'); pause() } else if (b?.[0] === 'room') room(); else title() },
   set: o => { const was = set.voiceMode; Object.assign(set, o); save.set('settings', { ...set }); apply(); if (was === 'off' && set.voiceMode !== 'off' && s.lobby && !G.solo) ON.mic(true) }, sound: n => audio.ui(n), mute: v => s.voice?.muteFriend?.(v.id, v.on), volume: v => s.voice?.volume?.(v.id, v.v) }
-function apply() { audio.volume({ master: set.master, music: set.music, voice: set.voice }); view.setSens(set.sens); view.setFov(set.fov); view.setQuality(set.quality); view.setBob?.(set.bob); view.setFlash?.(set.flash); s.voice?.mode?.(set.voiceMode); s.voice?.master?.(set.voice * set.master) }
+// muted silences only the game. The friends keep their own volume, so everybody can still talk
+function apply() { audio.volume({ master: set.muted ? 0 : set.master, music: set.music, voice: set.voice }); view.setSens(set.sens); view.setFov(set.fov); view.setQuality(set.quality); view.setBob?.(set.bob); view.setFlash?.(set.flash); s.voice?.mode?.(set.voiceMode); s.voice?.master?.(set.voice * set.master) }
 
 // ---------- what a button means in the salon ----------
 const say = r => { if (r && r.ok === false && r.why) ui.toast(r.why) }
@@ -67,7 +69,7 @@ function holding(dt) {
   if (h.what === 'done' && h.t >= h.need) { G.hold = null; say(s.act({ a: 'done', g: h.id })) } else if (h.what === 'revive' && !s.state.players[h.id]?.down) G.hold = null
 }
 function color() { const p = s.state?.players[s.id]; if (!p) return; if (p.tool !== 'dye') return ui.toast('Take the dye gun first.'); s.act({ a: 'color', dye: p.dye % (COLORS.length - 1) + 1 }) }
-const BTN = { fire, use, color, other: () => { if (view.aim?.type === 'mirror') say(s.act({ a: 'mirror', dir: -1 })) }, ping: () => { const p = view.aim?.point || view.point?.(); if (p) s.act({ a: 'ping', x: p.x, y: p.y, z: p.z }) }, talk: () => s.voice?.talk?.(true), mute: () => { const m = s.voice?.mute?.(); if (m !== undefined) ui.toast(m ? 'Your microphone is off.' : 'Your microphone is on.') }, list: () => ui.list?.(true), pause }
+const BTN = { fire, use, color, other: () => { if (view.aim?.type === 'mirror') say(s.act({ a: 'mirror', dir: -1 })) }, ping: () => { const p = view.aim?.point || view.point?.(); if (p) s.act({ a: 'ping', x: p.x, y: p.y, z: p.z }) }, talk: () => s.voice?.talk?.(true), mute: () => { const m = s.voice?.mute?.(); if (m !== undefined) ui.toast(m ? 'Your microphone is off.' : 'Your microphone is on.') }, sound: () => ui.sound(), list: () => ui.list?.(true), pause }
 
 // ---------- events ----------
 async function onEvent(e, st) {
@@ -102,4 +104,4 @@ async function boot() {
   const code = (location.hash.slice(1) || Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); requestAnimationFrame(frame); title(); if (code.length === 5) { history.replaceState(null, '', location.pathname + location.search); ON.join(code) } else if (s.last) ON.join(s.last)
   window.__game = { G, s, view, ui, audio, ON, BTN }; window.__ready = true
 }
-boot().catch(e => { console.error(e); const p = $('#boot-error') || document.body.appendChild(Object.assign(document.createElement('p'), { id: 'boot-error' })); p.textContent = 'The game did not start: ' + (e?.message || e) + '. Reload the page. If it stays like this, use a current Chrome or Edge.' })
+boot().catch(e => { console.error(e); const p = $('#boot-error') || document.body.appendChild(Object.assign(document.createElement('p'), { id: 'boot-error' })); p.textContent = T('The game did not start: {err}. Reload the page. If it stays like this, use a current Chrome or Edge.', { err: e?.message || e }) })

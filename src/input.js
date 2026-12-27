@@ -1,5 +1,5 @@
 // Keyboard, mouse and gamepad become one simple thing: a move vector, a look vector and named buttons.
-const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyE: 'use', KeyF: 'use', KeyQ: 'other', KeyR: 'color', KeyT: 'ping', KeyV: 'talk', KeyM: 'mute', Tab: 'list', Escape: 'pause', KeyP: 'pause' }
+const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyE: 'use', KeyF: 'use', KeyQ: 'other', KeyR: 'color', KeyT: 'ping', KeyV: 'talk', KeyM: 'mute', KeyN: 'sound', Tab: 'list', Escape: 'pause', KeyP: 'pause' }
 const PAD = [[0, 'use'], [2, 'use'], [1, 'other'], [3, 'color'], [7, 'fire'], [5, 'fire'], [6, 'run'], [10, 'run'], [4, 'talk'], [11, 'ping'], [8, 'list'], [9, 'pause']]
 const dead = v => Math.abs(v) < .16 ? 0 : (v - Math.sign(v) * .16) / .84
 export function makeInput(canvas, h) {

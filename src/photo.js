@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { SLOTS, STYLES, COLORS, MONSTERS, GRADES, styleOf } from './data.js'
 import { scoreHair } from './sim.js'
+import { T, tr, onLang } from './lang.js'
 import { makeGuest } from './puppet.js'
 import { tuft, puffball, combed, upright, upTurn, rnd } from './hair.js'
 
@@ -34,7 +35,7 @@ let wall; const wallTex = () => { if (wall) return wall; const c = canvas(512, 5
   wall = new THREE.CanvasTexture(c); wall.wrapS = wall.wrapT = THREE.RepeatWrapping; wall.colorSpace = THREE.SRGBColorSpace; return wall }
 
 export function makePhoto(renderer, A) {
-  const cards = new Map()
+  const cards = new Map(), again = new Map(), off = onLang(() => again.forEach(f => f()))       // the wish cards on the wall write themselves again in the other language
 
   async function photo(kind, hair, style, grade) {
     await fontReady(); const st = styleOf(style?.id ?? style); grade ||= st ? GRADES.find(g => scoreOf(hair, st) >= g[0])[1] : 'adores'
@@ -52,8 +53,8 @@ export function makePhoto(renderer, A) {
     cam.position.set(.1, mid + .06, tall / 2 / Math.tan(12 * PI / 180) + .1); cam.up.set(.032, 1, 0); cam.lookAt(.0, mid, 0); cam.updateMatrixWorld()
     const px = snap(renderer, scene, cam, W * S, H * S, THREE.HalfFloatType); g.dispose(); back.geometry.dispose(); back.material.map.dispose(); back.material.dispose(); for (const b of bands) { b.geometry.dispose(); b.material.dispose() } flash.shadow.map?.dispose(); flash.dispose()
     // develop: curve, faded blacks, warm lights, grain
-    const T = FILM(), im = new ImageData(W * S, H * S), d = im.data, w = W * S, h = H * S
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4, n = (rnd(x * 1.31 + y * 77.7) - .5) * 8, vx = x / w - .5, vy = y / h - .48, v = 1 - Math.max(0, (vx * vx + vy * vy) * 1.5 - .2) * .7; let a = T[px[i]], b = T[px[i + 1]], e = T[px[i + 2]]; const l = a * .3 + b * .59 + e * .11; a = l + (a - l) * 1.22; b = l + (b - l) * 1.22; e = l + (e - l) * 1.22; d[o] = (a * .97 + 9) * v + n; d[o + 1] = (b * .955 + 6) * v + n; d[o + 2] = (e * .9 + 13) * v + n; d[o + 3] = 255 }
+    const film = FILM(), im = new ImageData(W * S, H * S), d = im.data, w = W * S, h = H * S
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4, n = (rnd(x * 1.31 + y * 77.7) - .5) * 8, vx = x / w - .5, vy = y / h - .48, v = 1 - Math.max(0, (vx * vx + vy * vy) * 1.5 - .2) * .7; let a = film[px[i]], b = film[px[i + 1]], e = film[px[i + 2]]; const l = a * .3 + b * .59 + e * .11; a = l + (a - l) * 1.22; b = l + (b - l) * 1.22; e = l + (e - l) * 1.22; d[o] = (a * .97 + 9) * v + n; d[o + 1] = (b * .955 + 6) * v + n; d[o + 2] = (e * .9 + 13) * v + n; d[o + 3] = 255 }
     const pic = canvas(w, h); pic.getContext('2d').putImageData(im, 0, 0)
     const c = canvas(480, 560), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'
     x.fillStyle = PAPER; x.fillRect(0, 0, 480, 560); const pg = x.createLinearGradient(0, 0, 480, 560); pg.addColorStop(0, 'rgba(255,255,255,.45)'); pg.addColorStop(.6, 'rgba(255,255,255,0)'); pg.addColorStop(1, 'rgba(120,84,40,.17)'); x.fillStyle = pg; x.fillRect(0, 0, 480, 560)
@@ -64,8 +65,8 @@ export function makePhoto(renderer, A) {
     x.save(); x.translate(240, 28 + H / 2); x.rotate(tilt); x.beginPath(); x.roundRect(-W / 2, -H / 2, W, H, 4); x.save(); x.shadowColor = 'rgba(70,45,20,.55)'; x.shadowBlur = 5; x.shadowOffsetY = 1; x.fillStyle = '#15101a'; x.fill(); x.restore(); x.clip(); x.drawImage(pic, -W / 2, -H / 2, W, H)
     const leak = x.createLinearGradient(-W / 2, 0, -W / 2 + 120, 30); leak.addColorStop(0, 'rgba(255,112,70,.22)'); leak.addColorStop(1, 'rgba(255,112,70,0)'); x.globalCompositeOperation = 'screen'; x.fillStyle = leak; x.fillRect(-W / 2, -H / 2, W, H); x.globalCompositeOperation = 'source-over'; x.strokeStyle = 'rgba(20,10,20,.5)'; x.lineWidth = 3; x.stroke(); x.restore()
     // name and verdict read as one sentence: "Frank adores The Fin!"
-    const M = MONSTERS[kind], say = SAYS[grade] || SAYS.fine, line = st ? `${say[0]} ${st.name}${say[1]}` : 'lost one hair. Exactly one.'
-    x.save(); x.translate(240, 0); x.rotate(-.012); letters(x, M.name, 0, 491, 48, INK, 420, kind.length); letters(x, line, 0, 531, 29, say[2], 420, 5)
+    const M = MONSTERS[kind], say = SAYS[grade] || SAYS.fine, line = st ? T(`${say[0]} {y}${say[1]}`, { y: st.name }) : tr('lost one hair. Exactly one.')
+    x.save(); x.translate(240, 0); x.rotate(-.012); letters(x, tr(M.name), 0, 491, 48, INK, 420, kind.length); letters(x, line, 0, 531, 29, say[2], 420, 5)
     x.strokeStyle = say[2]; x.globalAlpha = .75; x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(-86, 543); x.bezierCurveTo(-40, 537, 30, 547, 92, 540); x.stroke(); x.restore()
     return c.toDataURL('image/jpeg', .92)
   }
@@ -98,10 +99,10 @@ export function makePhoto(renderer, A) {
     const c = canvas(1024, 640), x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; cards.set(key, tex)
     const paint = () => { x.fillStyle = '#f7efdc'; x.fillRect(0, 0, 1024, 640); x.fillStyle = '#ecdfc2'; x.fillRect(512, 0, 512, 640); x.strokeStyle = '#8d2f36'; x.lineWidth = 10; x.strokeRect(13, 13, 998, 614); x.lineWidth = 4; x.setLineDash([14, 12]); x.beginPath(); x.moveTo(512, 34); x.lineTo(512, 606); x.stroke(); x.setLineDash([])
       if (one) oneHair(x, slot); else { const [f, b] = heads(st || STYLES[0]); x.imageSmoothingQuality = 'high'; for (const [i, p] of [f, b].entries()) { x.save(); x.beginPath(); x.rect(i * 512 + (i ? 6 : 22), 22, 484, 596); x.clip(); x.drawImage(p, 10 + i * 506, 10, 498, 558); x.restore() } }
-      letters(x, 'FRONT', 262, 608, 38, INK, 300, 2); letters(x, one ? 'ONE HAIR' : 'BACK', 762, 608, 38, INK, 300, 4)
+      letters(x, tr('FRONT'), 262, 608, 38, INK, 300, 2); letters(x, tr(one ? 'ONE HAIR' : 'BACK'), 762, 608, 38, INK, 300, 4)
       // his own left and right, as the crosshair names them
       if (!one) { x.font = `30px ${FONT}`; x.textAlign = 'center'; for (const [t, X] of [['R', 62], ['L', 462], ['L', 562], ['R', 962]]) { x.fillStyle = '#8d2f36'; x.beginPath(); x.arc(X, 590, 23, 0, 7); x.fill(); x.fillStyle = PAPER; x.fillText(t, X, 601) } } tex.needsUpdate = true }
-    paint(); fontReady().then(paint); return tex
+    again.set(key, paint); paint(); fontReady().then(paint); return tex
   }
   // Mister D.: three hairs, one of them between the blades
   function oneHair(x, slot) {
@@ -109,5 +110,5 @@ export function makePhoto(renderer, A) {
       // front view: his own left (slot 3) is on the right side
       for (const [s, X] of [[3, 62], [4, 0], [5, -62]]) { const hot = s === slot; x.strokeStyle = hot ? '#c8372f' : INK; x.lineWidth = (hot ? 15 : 8) / Math.sqrt(k); x.lineCap = 'round'; x.beginPath(); x.moveTo(X, X ? -102 : -121); x.bezierCurveTo(X * 1.2, -150, X * 1.25 + 14, -180, X * 1.4 - 6, -218); x.stroke(); if (hot) { x.lineWidth = 7 / Math.sqrt(k); x.strokeStyle = '#c8372f'; const y = -160, cx = X * 1.22 + 6; x.save(); x.translate(cx, y); for (const m of [-1, 1]) { x.beginPath(); x.moveTo(-22, m * 9); x.lineTo(26, -m * 12); x.stroke(); x.beginPath(); x.arc(-31, m * 13, 9, 0, 7); x.stroke() } x.restore() } } x.restore() }
   }
-  return { photo, card, dispose() { for (const t of cards.values()) t.dispose(); cards.clear(); if (kit) { kit.scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose() }); kit = null } } }
+  return { photo, card, dispose() { off(); for (const t of cards.values()) t.dispose(); cards.clear(); again.clear(); if (kit) { kit.scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose() }); kit = null } } }
 }

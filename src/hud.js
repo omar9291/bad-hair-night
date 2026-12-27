@@ -1,15 +1,17 @@
 // Everything on the screen while the night runs, plus the small drawings (faces, icons) the menus share.
 // hud(state, myId, aim, { hold 0..1, pad, free }) comes every frame, so the page is only touched when a value changes.
 import { MONSTERS, KINDS, LOOKS, COLORS, CHAIRS, TOOLS, WORDS, NIGHTS, OVERTIME, SOLO, REVIVE, EYE, SLOTS } from './data.js'
+import { T, tr, has, onLang } from './lang.js'
 import { LEARN, VERDICT, line, place, partOf, paintFor, rightParts, inBack } from './guide.js'
 
 // ---------- small helpers ----------
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+export const big = s => s[0].toUpperCase() + s.slice(1)
 export const clamp = (v, a = 0, b = 1) => v > a ? v < b ? v : b : a          // NaN gives the lower end
 export const nightOf = n => n === 'overtime' ? OVERTIME : NIGHTS[n] || NIGHTS[0]
 export const clockText = k => { const m = Math.floor(clamp(k) * 480) + 1320; return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') }
 // keyboard and gamepad names, same as input.js
-export const KEYS = { fire: ['', 'RT'], use: ['E', 'A'], other: ['Q', 'B'], color: ['R', 'Y'], run: ['Shift', 'LT'], ping: ['T', 'R3'], talk: ['V', 'LB'], mute: ['M', ''], list: ['Tab', 'View'], pause: ['Esc', 'Menu'], read: ['Space', 'B'] }
+export const KEYS = { fire: ['', 'RT'], use: ['E', 'A'], other: ['Q', 'B'], color: ['R', 'Y'], run: ['Shift', 'LT'], ping: ['T', 'R3'], talk: ['V', 'LB'], mute: ['M', ''], sound: ['N', 'Y'], list: ['Tab', 'View'], pause: ['Esc', 'Menu'], read: ['Space', 'B'] }
 
 // ---------- drawings: cut paper, ink outline ----------
 const INK = '#231a17', svg = (body, cls, box = '0 0 100 100') => `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`
@@ -50,6 +52,7 @@ const ICON = {
   dryer: 'M9 3a6 6 0 0 1 4.700 2.200L22 4v10l-8.300-1.200A6 6 0 0 1 12 14.300L13.500 22H8l-1.500-7.500A6 6 0 0 1 9 3zm0 3.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
   mic: 'M12 1.500a3.700 3.700 0 0 1 3.700 3.700v6a3.700 3.700 0 0 1-7.400 0v-6A3.700 3.700 0 0 1 12 1.500zM5 10.500h2.200a4.800 4.800 0 0 0 9.600 0H19a7 7 0 0 1-5.900 6.900v2.900H17v2.200H7v-2.200h3.900v-2.900A7 7 0 0 1 5 10.500z',
   micoff: 'M12 1.500a3.700 3.700 0 0 1 3.700 3.700v5L9 3.200a3.700 3.700 0 0 1 3-1.700zM8.300 8.500l6 6a3.700 3.700 0 0 1-6-3.300zM5 10.500h2.200a4.800 4.800 0 0 0 7.500 4l1.600 1.600a7 7 0 0 1-3.200 1.300v2.900H17v2.200H7v-2.200h3.900v-2.900A7 7 0 0 1 5 10.500zM3.600 2L22 20.400 20.400 22 2 3.600z',
+  sound: 'M2 8.500h4.500L13 3v18l-6.500-5.500H2zM15.300 8.600a4.700 4.700 0 0 1 0 6.800l1.500 1.700a7 7 0 0 0 0-10.200zM18.300 5.300a9.300 9.300 0 0 1 0 13.400l1.500 1.700a11.600 11.600 0 0 0 0-16.800z', soundoff: 'M2 8.500h4.500L13 3v18l-6.500-5.500H2zM16.300 7.800l2.500 2.500 2.500-2.500 1.700 1.700-2.500 2.500 2.500 2.500-1.700 1.700-2.500-2.500-2.500 2.500-1.700-1.700 2.500-2.500-2.500-2.500z',
   star: 'M12 1.500l3.100 7 7.400.700-5.600 5 1.700 7.300L12 17.600l-6.600 3.900 1.700-7.300-5.600-5 7.400-.700z', lock: 'M7 10V7a5 5 0 0 1 10 0v3h2v12H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0zM12 13.500a1.800 1.800 0 0 0-1 3.300V19h2v-2.200a1.800 1.800 0 0 0-1-3.300z',
   hand: 'M10 11V3.200a1.700 1.700 0 0 1 3.400 0V9.500l5.600 1.400a2 2 0 0 1 1.500 2.200L19.600 19a4 4 0 0 1-4 3.500h-3.200a4 4 0 0 1-3-1.300L3.700 15a1.600 1.600 0 0 1 2.200-2.300L10 16z', check: 'M3 12.500l3-3 4 4L18.500 4l3 2.800L10.200 19.500z', cross: 'M5 2.500l7 7 7-7L21.500 5l-7 7 7 7-2.500 2.500-7-7-7 7L2.500 19l7-7-7-7z',
   eye: 'M12 4.500c5 0 9 3.500 11 7.500-2 4-6 7.500-11 7.500S3 16 1 12c2-4 6-7.500 11-7.500zm0 2.800a4.700 4.700 0 1 0 0 9.400 4.700 4.700 0 0 0 0-9.400zm0 2.400a2.300 2.300 0 1 1 0 4.600 2.300 2.300 0 0 1 0-4.600z',
@@ -57,15 +60,15 @@ const ICON = {
 export const icon = (n, cls = '') => svg(`<path fill="currentColor" fill-rule="evenodd" d="${ICON[n] || ''}"/>`, 'icon ' + cls, '0 0 24 24')
 // a strike is a broken comb
 export const comb = broken => svg(broken ? '<g fill="currentColor"><path transform="rotate(-9 12 12)" d="M1 5h20l-3 6 2 3-2 1H16v8h-2.500v-8h-2v8H9v-8H7v8H4.500v-8H2.500v8H1z"/><path transform="rotate(12 34 12) translate(1 2)" d="M25 5h21v18h-1.800v-8h-2v8h-2.500v-8h-2v8h-2.500v-8h-2v8h-2.500v-8h-2v8h-2.700l1-8-2-3z"/></g>' : '<path fill="currentColor" d="M1 5h46v18h-1.800v-8h-2v8h-2.500v-8h-2v8h-2.500v-8h-2v8h-2.500v-8h-2v8h-2.500v-8h-2v8h-2.500v-8h-2v8h-2.500v-8h-2v8H16v-8h-2v8h-2.500v-8h-2v8H7v-8H5v8H1z"/>', 'comb' + (broken ? ' broken' : ''), '0 0 48 28')
-export const key = (n, pad) => { const k = (KEYS[n] || [n, n])[pad ? 1 : 0] || (KEYS[n] || [n])[0]; return `<kbd class="kc">${n === 'fire' && !pad ? icon('mouse') : esc(k)}</kbd>` }
-export const stars = (n, of = 3) => `<span class="stars" role="img" aria-label="${n | 0} of ${of} stars">${Array.from({ length: of }, (_, i) => icon('star', i < n ? 'on' : 'off')).join('')}</span>`
+export const key = (n, pad) => { const k = (KEYS[n] || [n, n])[pad ? 1 : 0] || (KEYS[n] || [n])[0]; return `<kbd class="kc">${n === 'fire' && !pad ? icon('mouse') : esc(has(k) ? tr(k) : k)}</kbd>` }
+export const stars = (n, of = 3) => `<span class="stars" role="img" aria-label="${T('{a} of {b} stars', { a: n | 0, b: of })}">${Array.from({ length: of }, (_, i) => icon('star', i < n ? 'on' : 'off')).join('')}</span>`
 
 // ---------- words ----------
 const ACT = { frank: { cue: 'Sparks', live: 'Do not cut' }, medusa: { cue: 'Look away' }, count: { rage: 'Mirror away' }, wolf: { cue: 'Wind', grow: 'Close blinds' }, nana: { offended: 'Lights off' }, doll: { cue: 'Look at her', live: 'Look at her' }, banshee: { cue: 'Run away', live: 'Run away' }, death: { cue: 'Hurry' } }
 export const stampOf = g => g.st === 'sit' && ACT[g.kind]?.[g.act] || ''
 const CAUSE = { stone: 'You looked at her face. Now you are stone.', shock: 'You cut while the bolts were live.', bite: 'Somebody took a bite of you.', throw: 'Nana Boo hit you with a flower pot.', grab: 'Nobody looked at Dolly, so she got you.', scream: 'Sheila woke up and screamed.' }
 const GRADE = { adores: ['Adored', 'adores it'], fine: ['Fine', 'says it is fine'], hates: ['Hated', 'hates it'], strike: ['Strike', 'walks out'] }
-export const gradeWord = g => (GRADE[g] || GRADE.fine)[0]
+export const gradeWord = g => tr((GRADE[g] || GRADE.fine)[0])
 
 // ---------- the screen ----------
 // Stone: per side three slabs with a broken edge. The level (--s1 to --s3) pushes them in, nothing gets repainted.
@@ -79,14 +82,14 @@ const HTML = `
 <div class="h-frame">
   <div class="h-clock"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#f4e8cf" stroke="#231a17" stroke-width="6"/><path d="M50 10v9M50 81v9M10 50h9M81 50h9" stroke="#231a17" stroke-width="5"/><path data-r="h" d="M50 54V28" stroke="#231a17" stroke-width="8" stroke-linecap="round"/><path data-r="m" d="M50 57V17" stroke="#9c2a22" stroke-width="4.500" stroke-linecap="round"/></svg><b data-r="time"></b><span data-r="night"></span></div>
   <div class="h-top"><div class="h-now"><ol class="h-steps" data-r="steps" hidden></ol><p class="h-goal" data-r="goal" role="status"></p></div><div class="h-noise" data-r="noise" hidden><span data-r="noiseT"></span><i class="h-teeth"><i data-r="noiseB"></i></i></div><div class="h-notes" data-r="notes" aria-live="polite"></div></div>
-  <div class="h-money"><p class="h-tips"><span>Tips</span><b data-r="tips"></b></p><div class="h-combs" data-r="combs"></div></div>
+  <div class="h-money"><p class="h-tips"><span data-r="tipsT"></span><b data-r="tips"></b></p><div class="h-combs" data-r="combs"></div><p class="h-snd" data-r="snd" hidden></p></div>
   <div class="h-tickets" data-r="tickets"></div>
   <div class="h-aim" data-r="aim"><svg class="h-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><circle data-r="ring" cx="32" cy="32" r="26" pathLength="100" stroke-dasharray="0 100"/></svg><i class="h-dot"></i><p data-r="aimT"></p><p class="h-aim2" data-r="aim2"></p><p class="h-aim3" data-r="aim3"></p></div>
   <div class="h-wish" data-r="wish" hidden><h3 data-r="wishT"></h3><canvas data-r="wishC" width="640" height="400"></canvas><p data-r="wishN"></p><i class="h-parts"><i data-r="wishB"></i></i></div>
   <div class="h-toast" data-r="toast" role="status"></div>
   <div class="h-friends" data-r="friends"></div>
-  <div class="h-words" data-r="words" hidden>${WORDS.map((w, i) => `<span><b>${i + 1}</b>${esc(w)}</span>`).join('')}</div>
-  <div class="h-tool"><div class="h-dyes" data-r="dyes" hidden>${COLORS.slice(1).map(k => `<span class="dye dye-${k.id}"><i></i><b>${k.name}</b></span>`).join('')}</div><div class="h-hold"><span class="h-toolI" data-r="toolI"></span><b data-r="toolN"></b></div><div class="h-keys" data-r="keys"></div></div>
+  <div class="h-words" data-r="words" hidden>${WORDS.map((_, i) => `<span><b>${i + 1}</b><i></i></span>`).join('')}</div>
+  <div class="h-tool"><div class="h-dyes" data-r="dyes" hidden>${COLORS.slice(1).map(k => `<span class="dye dye-${k.id}"><i></i><b></b></span>`).join('')}</div><div class="h-hold"><span class="h-toolI" data-r="toolI"></span><b data-r="toolN"></b></div><div class="h-keys" data-r="keys"></div></div>
   <div class="h-down" data-r="down" hidden><h2 data-r="downH"></h2><p data-r="downC"></p><p class="h-help" data-r="downW"></p><i class="h-bar"><i data-r="downB"></i></i></div>
   <div class="h-card" data-r="card" hidden role="status"></div>
   <div class="h-pings" data-r="pings" aria-hidden="true"><div class="h-go" data-r="go" hidden><b data-r="goT"></b>${icon('arrow')}</div></div>
@@ -103,38 +106,42 @@ export function makeHud(root, { save, sound = () => { } }) {
   // the full help: steps, arrow to the next place, what is wrong with each part. It ends after a few good haircuts, or never, or it is off
   // At first = the first good haircuts, and every kind of monster until it left happy once
   const learning = () => { const m = save.settings.guide, g = st?.guests?.find(g => g.id === st.who); return m === 'always' || m !== 'off' && (learned < LEARN || !!g && !happy.has(g.kind)) }
-  const nameOf = id => st?.players?.[id]?.name || 'A friend'
+  const nameOf = id => st?.players?.[id]?.name || tr('A friend')
 
   function reset() { queue = []; card = null; hide(R.card, true); notes.forEach(n => n.el.remove()); notes = []; pings.forEach(n => n.el.remove()); pings = []; tickets.forEach(t => t.el.remove()); tickets.clear(); numbers.clear(); says = {}; dists = {}; lastStrikes = 0; hide(R.toast, true) }
+  // the words that are written once and not every frame. Tickets come back by themselves in the next frame
+  function fixed() { txt(R.tipsT, tr('Tips')); [...R.words.children].forEach((e, i) => { e.lastChild.textContent = tr(WORDS[i]) }); [...R.dyes.children].forEach((e, i) => { e.lastChild.textContent = tr(COLORS[i + 1].name) }); tickets.forEach(t => t.el.remove()); tickets.clear(); wishKey = ''; if (card) R.card.innerHTML = cardHtml(card.k) }
+  fixed(); onLang(fixed)
   function note(h, kind = '', secs = 2.6) {
     const el = document.createElement('p'); el.className = 'h-note ' + kind; el.innerHTML = h; R.notes.append(el); notes.push({ el, t: now() + secs }); if (notes.length > 2) notes.shift().el.remove() }
-  function toast(text, secs = 2.2) { txt(R.toast, String(text)); hide(R.toast, false); again(R.toast, 'pop'); toastT = now() + secs }
-  function word(id, w) { if (!WORDS[w]) return; const l = st?.players?.[id]?.look; note(`<span style="--ap:${lookOf(l).apron}">${esc(id === my ? 'You' : nameOf(id))}</span><b>${esc(WORDS[w])}</b>`, 'say'); says[id] = { w: WORDS[w], t: now() + 2.6 } }
+  function toast(text, secs = 2.2) { txt(R.toast, tr(String(text))); hide(R.toast, false); again(R.toast, 'pop'); toastT = now() + secs }
+  function word(id, w) { if (!WORDS[w]) return; const l = st?.players?.[id]?.look; note(`<span style="--ap:${lookOf(l).apron}">${esc(id === my ? tr('You') : nameOf(id))}</span><b>${esc(tr(WORDS[w]))}</b>`, 'say'); says[id] = { w: WORDS[w], t: now() + 2.6 } }
 
   // ---------- rule card: once per kind, 6 seconds or a key ----------
   function askCard(kind) { if (!MONSTERS[kind] || told.has(kind)) return; told.add(kind); save.set('told', [...told]); queue.push(kind) }
   function cards(t) {
-    if (!card && queue.length && queue[0] === 'job') { queue.shift(); card = { k: 'job', end: t + 20 }; cls(R.card, 'job', true); R.card.innerHTML = jobCard(Object.keys(st.players).length > 1); hide(R.card, false); again(R.card, 'slide'); sound('paper') }
-    if (!card && queue.length) { const k = queue.shift(), m = MONSTERS[k]; card = { k, end: t + 6 }; cls(R.card, 'job', false); R.card.innerHTML = `<div class="h-cardF">${face(k)}</div><span class="h-cardN">New customer</span><h2>${esc(m.name)}</h2><p class="h-cardR">${esc(m.rule)}</p><p>${esc(m.long)}</p><footer>${key('read', pad)}<span>Got it</span><i class="h-bar"><i></i></i></footer>`; hide(R.card, false); again(R.card, 'slide'); sound('paper') }
+    if (!card && queue.length && queue[0] === 'job') { queue.shift(); card = { k: 'job', end: t + 20 }; cls(R.card, 'job', true); R.card.innerHTML = cardHtml('job'); hide(R.card, false); again(R.card, 'slide'); sound('paper') }
+    if (!card && queue.length) { const k = queue.shift(); card = { k, end: t + 6 }; cls(R.card, 'job', false); R.card.innerHTML = cardHtml(k); hide(R.card, false); again(R.card, 'slide'); sound('paper') }
     if (card && t > card.end) closeCard()
   }
-  const jobCard = team => `<h2>Your job tonight</h2><ol><li>${icon('eye')}<b>See the card</b><span>${team ? 'One of you goes to the back room. The card there shows the haircut the customer wants.' : 'The card in the back room shows the haircut the customer wants. It never leaves that room.'}</span></li><li>${icon('scissors')}<b>Cut the same</b><span>${team ? 'The other one cuts. Shout what you see on the card: left, right, shorter.' : 'Go to the chair and cut until the hair looks like the card.'}</span></li><li>${key('use', pad)}<b>Finish</b><span>Hold ${KEYS.use[pad ? 1 : 0]} at the customer. Flash, photo, money.</span></li></ol><footer>${key('read', pad)}<span>Got it</span><i class="h-bar"><i></i></i></footer>`
+  const cardHtml = k => { if (k === 'job') return jobCard(Object.keys(st.players).length > 1); const m = MONSTERS[k]; return `<div class="h-cardF">${face(k)}</div><span class="h-cardN">${tr('New customer')}</span><h2>${esc(tr(m.name))}</h2><p class="h-cardR">${esc(tr(m.rule))}</p><p>${esc(tr(m.long))}</p><footer>${key('read', pad)}<span>${tr('Got it')}</span><i class="h-bar"><i></i></i></footer>` }
+  const jobCard = team => `<h2>${tr('Your job tonight')}</h2><ol><li>${icon('eye')}<b>${tr('See the card')}</b><span>${tr(team ? 'One of you goes to the back room. The card there shows the haircut the customer wants.' : 'The card in the back room shows the haircut the customer wants. It never leaves that room.')}</span></li><li>${icon('scissors')}<b>${tr('Cut the same')}</b><span>${tr(team ? 'The other one cuts. Shout what you see on the card: left, right, shorter.' : 'Go to the chair and cut until the hair looks like the card.')}</span></li><li>${key('use', pad)}<b>${tr('Finish')}</b><span>${T('Hold {key} at the customer. Flash, photo, money.', { key: KEYS.use[pad ? 1 : 0] })}</span></li></ol><footer>${key('read', pad)}<span>${tr('Got it')}</span><i class="h-bar"><i></i></i></footer>`
   function closeCard() { if (!card) return false; card = null; hide(R.card, true); return true }
 
   // ---------- one ticket per customer ----------
   function ticket(g, t) {
     let k = tickets.get(g.id); if (!k) {
       const el = document.createElement('article'), m = MONSTERS[g.kind]; if (!m) return; numbers.has(g.id) || numbers.set(g.id, numbers.size + 1); el.className = 'h-tk'
-      el.innerHTML = `<span class="h-tkF"></span><h3>${esc(m.name)}</h3><p></p><b class="h-tkC">${esc(g.chair)}</b><em class="h-tkV"></em><i class="h-pat"><i></i></i><span class="h-tkS stamp" hidden></span>`; R.tickets.append(el)
+      el.innerHTML = `<span class="h-tkF"></span><h3>${esc(tr(m.name))}</h3><p></p><b class="h-tkC">${esc(g.chair)}</b><em class="h-tkV"></em><i class="h-pat"><i></i></i><span class="h-tkS stamp" hidden></span>`; R.tickets.append(el)
       const q = s => el.querySelector(s); tickets.set(g.id, k = { el, face: q('.h-tkF'), rule: q('p'), verdict: q('.h-tkV'), chair: q('.h-tkC'), pat: q('.h-pat i'), stamp: q('.h-tkS'), end: 0 }) }
-    k.seen = t; if (k.end) return; if (g.st === 'out') return stampTicket(g.id, 'Strike', false); const m = MONSTERS[g.kind], left = g.left / (g.patience || 1), hot = g.mood > .55 || /^(live|rage|grow|offended)$/.test(g.act) || g.st === 'loose', s = stampOf(g)
-    html(k.face, face(g.kind, hot)); txt(k.chair, g.st === 'loose' ? '!' : g.chair || ''); txt(k.rule, g.st === 'in' ? 'Walks to chair ' + g.chair + '.' : g.st === 'loose' && g.kind === 'doll' ? 'Look at her and press ' + KEYS.use[pad ? 1 : 0] + '.' : g.kind === 'death' ? Math.max(0, Math.ceil(g.left)) + ' seconds. One hair.' : m.rule)
-    const v = g.kind === 'death' || g.known === undefined ? null : g.known ? VERDICT[g.now] || VERDICT.strike : ['Card not seen yet', 0]; txt(k.verdict, v ? v[0] : ''); hide(k.verdict, !v); cls(k.verdict, 'mid', v?.[1] === 1); cls(k.verdict, 'top', v?.[1] === 2)
+    k.seen = t; if (k.end) return; if (g.st === 'out') return stampTicket(g.id, tr('Strike'), false); const m = MONSTERS[g.kind], left = g.left / (g.patience || 1), hot = g.mood > .55 || /^(live|rage|grow|offended)$/.test(g.act) || g.st === 'loose', s = tr(stampOf(g))
+    html(k.face, face(g.kind, hot)); txt(k.chair, g.st === 'loose' ? '!' : g.chair || ''); txt(k.rule, g.st === 'in' ? T('Walks to chair {k}.', { k: g.chair }) : g.st === 'loose' && g.kind === 'doll' ? T('Look at her and press {key}.', { key: KEYS.use[pad ? 1 : 0] }) : g.kind === 'death' ? T('{n} seconds. One hair.', { n: Math.max(0, Math.ceil(g.left)) }) : tr(m.rule))
+    const v = g.kind === 'death' || g.known === undefined ? null : g.known ? VERDICT[g.now] || VERDICT.strike : ['Card not seen yet', 0]; txt(k.verdict, v ? tr(v[0]) : ''); hide(k.verdict, !v); cls(k.verdict, 'mid', v?.[1] === 1); cls(k.verdict, 'top', v?.[1] === 2)
     css(k.pat, 'width', Math.ceil(clamp(left) * 10) * 10 + '%'); cls(k.el, 'low', left < .3); cls(k.el, 'hot', hot); cls(k.el, 'warm', !hot && g.mood > .25); txt(k.stamp, s); hide(k.stamp, !s); cls(k.el, 'act', s) }
   function stampTicket(id, word, good) { const k = tickets.get(id); if (!k) return; k.end = now() + 2.4; txt(k.stamp, word); hide(k.stamp, false); cls(k.el, 'act', false); k.el.classList.add('done', good ? 'good' : 'bad'); again(k.stamp, 'hit') }
 
   // ---------- pings: a hand where the friend points, on the edge when it is outside the picture ----------
-  function ping(e) { const el = document.createElement('div'); el.className = 'h-ping'; el.style.setProperty('--ap', lookOf(st?.players?.[e.p]?.look).apron); el.innerHTML = `${icon('hand')}<span>${esc(e.p === my ? 'You' : nameOf(e.p))}</span>`; R.pings.append(el); pings.push({ el, p: e, t: now() + 4 }); if (pings.length > 4) pings.shift().el.remove() }
+  function ping(e) { const el = document.createElement('div'); el.className = 'h-ping'; el.style.setProperty('--ap', lookOf(st?.players?.[e.p]?.look).apron); el.innerHTML = `${icon('hand')}<span>${esc(e.p === my ? tr('You') : nameOf(e.p))}</span>`; R.pings.append(el); pings.push({ el, p: e, t: now() + 4 }); if (pings.length > 4) pings.shift().el.remove() }
   // where a point of the room is on the screen. The number of the settings is the width of a 4:3 picture, as in lens() of view.js
   function spot(p, free = null, right = null) {       // free, right = the height at the left and at the right edge where nothing else is
     const w = root.clientWidth, h = root.clientHeight, f = Math.tan((save.settings.fov || 78) * Math.PI / 360) * .75, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), sp = Math.sin(me.pitch || 0), cp = Math.cos(me.pitch || 0)
@@ -149,48 +156,48 @@ export function makeHud(root, { save, sound = () => { } }) {
     const g = save.settings.guide === 'off' ? null : place(st, my, full), reads = aim?.type === 'card' && !st.hot, there = g && (g.kind === 'guest' ? g.d < g.near : g.kind === 'friend' ? g.d < 1.9 : aim?.type === g.kind && (g.kind !== 'tool' || aim.id === g.need)); const no = !g || there || listOn || card?.k === 'job'; hide(R.go, no); if (no) return
     const q = spot(g, st.solo ? -.13 : -.4, card || reads ? -.35 : null);
     // on its way to somebody else the label can land on the words at the crosshair (they end 8.4rem below the middle). Then it goes under them
-    if (!q.side && aim?.text && !reads) { const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), w = root.clientWidth, mid = root.clientHeight / 2, m = /,([-\d.]+)px/.exec(q.at), y = +m[1]; if (Math.abs(q.x) * w / 2 < 20 * rem && y > mid + 1.6 * rem && y < mid + 12.8 * rem) q.at = q.at.replace(m[0], `,${(mid + 12.8 * rem).toFixed(1)}px`) } txt(R.goT, g.label); cls(R.go, 'out', q.side); cls(R.go, 'left', q.side && q.x < 0); cls(R.go, 'hot', st.hot); if (R.go.$at !== q.at) R.go.style.transform = R.go.$at = q.at }
+    if (!q.side && aim?.text && !reads) { const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), w = root.clientWidth, mid = root.clientHeight / 2, m = /,([-\d.]+)px/.exec(q.at), y = +m[1]; if (Math.abs(q.x) * w / 2 < 20 * rem && y > mid + 1.6 * rem && y < mid + 12.8 * rem) q.at = q.at.replace(m[0], `,${(mid + 12.8 * rem).toFixed(1)}px`) } txt(R.goT, g.kind === 'friend' ? g.label : tr(g.label)); cls(R.go, 'out', q.side); cls(R.go, 'left', q.side && q.x < 0); cls(R.go, 'hot', st.hot); if (R.go.$at !== q.at) R.go.style.transform = R.go.$at = q.at }
   // alone: what the player saw on the card stays on the screen, with a count of what is right. It belongs to the customer the player looks at or stands beside, else to the next one
   function wish(aim, x) {
     const on = save.settings.guide !== 'off' && st.solo && me && !me.down && !inBack(me), l = on ? st.guests.filter(g => g.st !== 'out') : [], far = g => Math.hypot(CHAIRS[g.chair].x - me.x, CHAIRS[g.chair].z - me.z)
     const beside = l.filter(g => g.st === 'sit' && far(g) < 2.2).sort((a, b) => far(a) - far(b))[0], g = l.find(g => (aim?.type === 'hair' || aim?.type === 'guest') && g.id === aim.id) || beside || l.find(g => g.id === st.who && g.known) || l.find(g => g.known), pic = g?.known && x.card?.(g)
     hide(R.wish, !g); if (!g) return; cls(R.wish, 'none', !g.known); hide(R.wishB.parentNode, !g.known || g.kind === 'death')
-    if (!g.known) { txt(R.wishT, `What does ${MONSTERS[g.kind].name} want?`); txt(R.wishN, 'You have not seen this card yet. It hangs in the back room.'); return }
+    if (!g.known) { txt(R.wishT, T('What does {g} want?', { g: MONSTERS[g.kind].name })); txt(R.wishN, tr('You have not seen this card yet. It hangs in the back room.')); return }
     const k = g.id + '|' + g.style + '|' + g.slot; if (k !== wishKey && pic) { wishKey = k; const c = R.wishC.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(pic, 0, 0, 640, 400) }
-    const n = g.kind === 'death' ? 0 : rightParts(g.hair, g.style), all = SLOTS.length; txt(R.wishT, `${MONSTERS[g.kind].name} wants this`); txt(R.wishN, g.kind === 'death' ? g.score >= 1 ? 'Done. Leave the other two alone' : `Cut only the red hair: ${SLOTS[g.slot]?.name}` :      // the picture shows his face, the player stands behind him
-      `${n} of ${all} parts are right`); css(R.wishB, 'width', (n / all * 100).toFixed(1) + '%') }
+    const n = g.kind === 'death' ? 0 : rightParts(g.hair, g.style), all = SLOTS.length; txt(R.wishT, T('{g} wants this', { g: MONSTERS[g.kind].name })); txt(R.wishN, g.kind === 'death' ? g.score >= 1 ? tr('Done. Leave the other two alone') : T('Cut only the red hair: {s}', { s: SLOTS[g.slot]?.name }) :      // the picture shows his face, the player stands behind him
+      T('{n} of {m} parts are right', { n, m: all })); css(R.wishB, 'width', (n / all * 100).toFixed(1) + '%') }
 
   // ---------- friends: who talks, who is down ----------
   function friends(t) {
     const ids = Object.keys(st.players); hide(R.friends, ids.length < 2)
-    if (ids.length > 1) html(R.friends, ids.map(id => { const q = st.players[id]; return `<p data-id="${esc(id)}" style="--ap:${lookOf(q.look).apron}" class="${q.down ? 'isdown' : ''}"><i class="talk"></i><span>${id === my ? 'You' : esc(q.name)}</span>${q.down ? '<b class="stamp">Down</b>' : ''}</p>` }).join(''))
+    if (ids.length > 1) html(R.friends, ids.map(id => { const q = st.players[id]; return `<p data-id="${esc(id)}" style="--ap:${lookOf(q.look).apron}" class="${q.down ? 'isdown' : ''}"><i class="talk"></i><span>${id === my ? tr('You') : esc(q.name)}</span>${q.down ? `<b class="stamp">${tr('Down')}</b>` : ''}</p>` }).join(''))
     for (const e of R.friends.children) css(e, '--v', clamp((talk[e.dataset.id] || 0) * 2.4).toFixed(1))
-    if (listOn) html(R.list, `<div><h2>Customers</h2>${st.guests.filter(g => g.st !== 'out' && MONSTERS[g.kind]).map(g => `<article>${face(g.kind)}<h3>${MONSTERS[g.kind].name}<small>Chair ${esc(g.chair)}</small></h3><p>${MONSTERS[g.kind].rule} ${MONSTERS[g.kind].long}</p></article>`).join('') || '<p>Nobody sits here right now.</p>'}</div><div><h2>Friends</h2>${ids.map(id => { const q = st.players[id]; return `<article>${stylist(q.look)}<h3>${esc(q.name)}<small>${id === my ? 'You' : q.down ? 'Down' : 'On their feet'}</small></h3><p>Holds: ${TOOLS[q.tool]?.name || 'nothing'}</p></article>` }).join('')}</div>`) }
+    if (listOn) html(R.list, `<div><h2>${tr('Customers')}</h2>${st.guests.filter(g => g.st !== 'out' && MONSTERS[g.kind]).map(g => `<article>${face(g.kind)}<h3>${tr(MONSTERS[g.kind].name)}<small>${esc(T('Chair {k}', { k: g.chair }))}</small></h3><p>${tr(MONSTERS[g.kind].rule)} ${tr(MONSTERS[g.kind].long)}</p></article>`).join('') || `<p>${tr('Nobody sits here right now.')}</p>`}</div><div><h2>${tr('Friends')}</h2>${ids.map(id => { const q = st.players[id]; return `<article>${stylist(q.look)}<h3>${esc(q.name)}<small>${tr(id === my ? 'You' : q.down ? 'Down' : 'On their feet')}</small></h3><p>${T('Holds: {tool}', { tool: tr(TOOLS[q.tool]?.name || 'nothing') })}</p></article>` }).join('')}</div>`) }
 
   // ---------- down ----------
   function down() {
     const d = me?.down; hide(R.down, !d); cls(root, 'isdown', d); if (!d) { dists = {}; return }
     const up = Object.entries(st.players).filter(([id, q]) => id !== my && !q.down).map(([id, q]) => ({ id, q, d: Math.hypot(q.x - me.x, q.z - me.z) })).sort((a, b) => a.d - b.d), f = up[0], death = st.guests.some(g => g.kind === 'death' && g.st === 'sit'); let w, k = d.k || 0
-    if (death) w = 'Nobody gets up while Mister D. sits here.'
-    else if (st.solo) { const s = Math.max(0, Math.ceil(SOLO.getup - (d.t || 0))); k = (d.t || 0) / SOLO.getup; w = me.lives > 0 || me.lives === undefined ? `You get up by yourself in ${s} s.` : 'No strength left tonight.' }
-    else if (!f) w = 'Nobody is left standing.'
-    else if (d.k > 0) w = `${f.q.name} pulls you up.`
-    else { const o = dists[f.id]; if (!o || now() - o.t > .6) dists[f.id] = { t: now(), d: f.d, near: o ? o.d - f.d > .25 : false }; w = dists[f.id].near || f.d < 1.9 ? `${f.q.name} comes to help.` : `${f.q.name} is ${Math.max(1, Math.round(f.d))} steps away. Call for help.` }
-    txt(R.downH, 'You are a lump'); txt(R.downC, CAUSE[d.cause] || 'Something got you.'); txt(R.downW, w); css(R.downB, 'width', Math.round(clamp(k) * 100) + '%') }
+    if (death) w = tr('Nobody gets up while Mister D. sits here.')
+    else if (st.solo) { const s = Math.max(0, Math.ceil(SOLO.getup - (d.t || 0))); k = (d.t || 0) / SOLO.getup; w = me.lives > 0 || me.lives === undefined ? T('You get up by yourself in {n} s.', { n: s }) : tr('No strength left tonight.') }
+    else if (!f) w = tr('Nobody is left standing.')
+    else if (d.k > 0) w = T('{name} pulls you up.', { name: f.q.name })
+    else { const o = dists[f.id]; if (!o || now() - o.t > .6) dists[f.id] = { t: now(), d: f.d, near: o ? o.d - f.d > .25 : false }; w = dists[f.id].near || f.d < 1.9 ? T('{name} comes to help.', { name: f.q.name }) : T('{name} is {n} steps away. Call for help.', { name: f.q.name, n: Math.max(1, Math.round(f.d)) }) }
+    txt(R.downH, tr('You are a lump')); txt(R.downC, tr(CAUSE[d.cause] || 'Something got you.')); txt(R.downW, w); css(R.downB, 'width', Math.round(clamp(k) * 100) + '%') }
 
   // ---------- the whole thing, every frame ----------
   function frame(state, id, aim, x = {}) {
     if (!state) return; const t = now(); st = state; my = id; me = state.players?.[id]; pad = !!x.pad; if (match !== st.match) { match = st.match; reset(); told = new Set(save.get('told', [])); learned = save.get('learned', 0); happy = new Set(save.get('done', [])); wishKey = ''; if (save.settings.guide !== 'off' && (!learned || learned < 3 && !jobTold)) { jobTold = true; queue.unshift('job') } }
     const full = learning()
-    txt(R.time, clockText(st.clock)); const m = clamp(st.clock) * 480; css(R.h, 'transform', `rotate(${(300 + m / 2).toFixed(0)}deg)`); css(R.m, 'transform', `rotate(${(m * 6 % 360).toFixed(0)}deg)`); txt(R.night, nightOf(st.night).name)
-    const goal = esc(line(st, id)).replace(/\b(press|hold) E\b/i, (_, w) => w + ' ' + key('use', pad)).replace(/\bpress R\b/i, m => m.slice(0, 6) + key('color', pad)); if (R.goal.$h !== goal && st.goal) { html(R.goal, goal); again(R.goal, 'flip') } hide(R.goal, !st.goal); cls(R.goal, 'hot', st.hot)
-    const step = full && !me?.down ? st.step | 0 : 0; hide(R.steps, !step); if (step) html(R.steps, ['See the card', 'Cut the same', 'Finish'].map((w, i) => `<li class="${i + 1 < step ? 'done' : i + 1 === step ? 'now' : ''}">${i + 1 < step ? icon('check') : `<b>${i + 1}</b>`}<span>${w}</span></li>`).join(''))
+    txt(R.time, clockText(st.clock)); const m = clamp(st.clock) * 480; css(R.h, 'transform', `rotate(${(300 + m / 2).toFixed(0)}deg)`); css(R.m, 'transform', `rotate(${(m * 6 % 360).toFixed(0)}deg)`); txt(R.night, tr(nightOf(st.night).name))
+    const goal = esc(tr(line(st, id))).replace(/\b(press|hold|drück|halte) E\b/i, (_, w) => w + ' ' + key('use', pad)).replace(/\b(press|drück) R\b/i, (_, w) => w + ' ' + key('color', pad)); if (R.goal.$h !== goal && st.goal) { html(R.goal, goal); again(R.goal, 'flip') } hide(R.goal, !st.goal); cls(R.goal, 'hot', st.hot)
+    const step = full && !me?.down ? st.step | 0 : 0; hide(R.steps, !step); if (step) html(R.steps, ['See the card', 'Cut the same', 'Finish'].map((w, i) => `<li class="${i + 1 < step ? 'done' : i + 1 === step ? 'now' : ''}">${i + 1 < step ? icon('check') : `<b>${i + 1}</b>`}<span>${tr(w)}</span></li>`).join(''))
     txt(R.tips, String(st.tips | 0)); html(R.combs, Array.from({ length: clamp(st.maxStrikes | 0, 0, 9) }, (_, i) => comb(i < st.strikes)).join('')); if (st.strikes > lastStrikes) again(R.combs, 'shake'); lastStrikes = st.strikes
     for (const g of st.guests) { if (g.st === 'sit') askCard(g.kind); if (g.st !== 'out' || tickets.has(g.id)) ticket(g, t) }
     for (const [gid, k] of tickets) if (k.end ? t > k.end : k.seen !== t) { k.el.remove(); tickets.delete(gid) }
     cards(t)
     // the noise meter belongs to Sheila
-    const sh = st.guests.find(g => g.kind === 'banshee' && g.st === 'sit'), n = clamp(Math.max(sh?.mood || 0, sh?.act === 'cue' || sh?.act === 'live' ? 1 : 0)); hide(R.noise, !sh); if (sh) { txt(R.noiseT, n > .7 ? 'Quiet!' : n > .35 ? 'Sheila hears something' : 'Sheila sleeps'); css(R.noiseB, 'width', Math.round(n * 20) * 5 + '%'); cls(R.noise, 'mid', n > .35 && n <= .7); cls(R.noise, 'high', n > .7) }
+    const sh = st.guests.find(g => g.kind === 'banshee' && g.st === 'sit'), n = clamp(Math.max(sh?.mood || 0, sh?.act === 'cue' || sh?.act === 'live' ? 1 : 0)); hide(R.noise, !sh); if (sh) { txt(R.noiseT, tr(n > .7 ? 'Quiet!' : n > .35 ? 'Sheila hears something' : 'Sheila sleeps')); css(R.noiseB, 'width', Math.round(n * 20) * 5 + '%'); cls(R.noise, 'mid', n > .35 && n <= .7); cls(R.noise, 'high', n > .7) }
     // stone creeps in from the edges
     const s = me?.down?.cause === 'stone' ? 1 : clamp(me?.stone || 0); css(root, '--s1', s.toFixed(2)); css(root, '--s2', clamp(s * 1.1 - .15).toFixed(2)); css(root, '--s3', clamp(s * 1.2 - .35).toFixed(2))
     // crosshair and what a press does
@@ -199,26 +206,27 @@ export function makeHud(root, { save, sound = () => { } }) {
     const free = x.free && !me?.down, k = a === 'hair' ? /^(No hair left|Full length|Already|Wet)/.test(aim.text) ? '' : key('fire', pad) : a === 'mirror' ? (aim.left === false ? '' : key('other', pad)) + (aim.right === false ? '' : key('use', pad)) : a && a !== 'card' && !/^You hold/.test(aim.text) ? key('use', pad) : ''
     // new and alone, and the card was seen: the crosshair says if this part is right
     const part = full && st.solo && a === 'hair' && sit && g.known && g.kind !== 'death' ? partOf(g.hair, g.style, aim.slot, me.tool, me.dye) : null, early = sit && g.now === 'strike', wait = full && early
-    html(R.aimT, free ? `${key('fire', pad)}<span>Click to look around</span>` : a === 'guest' && wait ? `<span>${esc(MONSTERS[g.kind].name)} is not ready yet</span>` : part?.ok ? `<span>${esc(SLOTS[aim.slot].name[0].toUpperCase() + SLOTS[aim.slot].name.slice(1))}</span>` : a && aim.text ? k + `<span>${esc(aim.text)}</span>` : '')
-    html(R.aim2, free || !part ? '' : `<em class="${part.ok ? 'ok' : 'no'}">${icon(part.ok ? 'check' : part.need === 'dye' && me.tool === 'dye' && /^Click/.test(part.text) ? 'dye' : 'cross')}<span>${esc(part.text).replace(/^Press R\b/, () => 'Press ' + key('color', pad))}</span></em>`)
-    html(R.aim3, free || a !== 'hair' || !sit || wait ? '' : `${key('use', pad)}<span>${hold > 0 ? 'Keep holding' : early ? 'Hold: finish, but it is not ready yet' : 'Hold: finish the haircut'}</span>`); cls(R.aim, 'two', part)
+    html(R.aimT, free ? `${key('fire', pad)}<span>${tr('Click to look around')}</span>` : a === 'guest' && wait ? `<span>${esc(T('{g} is not ready yet', { g: MONSTERS[g.kind].name }))}</span>` : part?.ok ? `<span>${esc(big(tr(SLOTS[aim.slot].name)))}</span>` : a && aim.text ? k + `<span>${esc(tr(aim.text))}</span>` : '')
+    html(R.aim2, free || !part ? '' : `<em class="${part.ok ? 'ok' : 'no'}">${icon(part.ok ? 'check' : part.need === 'dye' && me.tool === 'dye' && /^Click/.test(part.text) ? 'dye' : 'cross')}<span>${esc(tr(part.text)).replace(/^(Press|Drück) R\b/, (_, w) => w + ' ' + key('color', pad))}</span></em>`)
+    html(R.aim3, free || a !== 'hair' || !sit || wait ? '' : `${key('use', pad)}<span>${tr(hold > 0 ? 'Keep holding' : early ? 'Hold: finish, but it is not ready yet' : 'Hold: finish the haircut')}</span>`); cls(R.aim, 'two', part)
     if (toastT && t > toastT) { toastT = 0; hide(R.toast, true) }
     // tool in the hand, colours only with the dye gun
-    const tool = TOOLS[me?.tool] ? me.tool : 'scissors'; html(R.toolI, icon(tool)); txt(R.toolN, TOOLS[tool].name); hide(R.dyes, tool !== 'dye'); if (tool === 'dye') { const w = st.guests.find(g => g.id === st.who && g.known), want = st.solo && save.settings.guide !== 'off' && w ? paintFor(w.hair, w.style, me.dye) : 0; [...R.dyes.children].forEach((e, i) => { cls(e, 'on', i + 1 === me.dye); cls(e, 'want', i + 1 === want && want !== me.dye) }) }
-    html(R.keys, tool === 'dye' ? `${key('color', pad)}<span>next colour</span>` : `${key('list', pad)}<span>rules</span>`)
+    const tool = TOOLS[me?.tool] ? me.tool : 'scissors'; html(R.toolI, icon(tool)); txt(R.toolN, tr(TOOLS[tool].name)); hide(R.dyes, tool !== 'dye'); if (tool === 'dye') { const w = st.guests.find(g => g.id === st.who && g.known), want = st.solo && save.settings.guide !== 'off' && w ? paintFor(w.hair, w.style, me.dye) : 0; [...R.dyes.children].forEach((e, i) => { cls(e, 'on', i + 1 === me.dye); cls(e, 'want', i + 1 === want && want !== me.dye) }) }
+    hide(R.snd, !save.settings.muted); if (save.settings.muted) html(R.snd, `${icon('soundoff')}<span>${tr('Sound off')}</span>${pad ? '' : key('sound')}`)      // on the pad every button has a job in the salon, there the break has the switch
+    html(R.keys, tool === 'dye' ? `${key('color', pad)}<span>${tr('next colour')}</span>` : `${key('list', pad)}<span>${tr('rules')}</span>`)
     const many = Object.keys(st.players).length > 1; hide(R.words, !many || save.settings.voiceMode === 'open' && !pad || me?.down); friends(t); down(); movePings(t); arrow(aim, full); wish(aim, x)
     notes = notes.filter(q => { if (t > q.t) q.el.remove(); return t <= q.t })
     if (pad && card) { const b = [...(navigator.getGamepads?.() || [])].some(q => q?.buttons?.[1]?.pressed); if (b && !padWas) closeCard(); padWas = b }
   }
   function event(e, state) {
     st = state || st; if (!st) return
-    if (e.e === 'finish') { const [w, v] = GRADE[e.grade] || GRADE.fine; stampTicket(e.g, w, e.grade === 'adores' || e.grade === 'fine'); if (e.grade !== 'strike') note(`<b>${esc(MONSTERS[e.kind]?.name)} ${v}.</b>${e.tip ? `<em>+${e.tip | 0}</em>` : ''}`, e.grade === 'hates' ? '' : 'paid', 3); sound('stamp')
+    if (e.e === 'finish') { const [w, v] = GRADE[e.grade] || GRADE.fine; stampTicket(e.g, tr(w), e.grade === 'adores' || e.grade === 'fine'); if (e.grade !== 'strike') note(`<b>${esc(T('{g} ' + v, { g: MONSTERS[e.kind]?.name }))}.</b>${e.tip ? `<em>+${e.tip | 0}</em>` : ''}`, e.grade === 'hates' ? '' : 'paid', 3); sound('stamp')
       if (/adores|fine/.test(e.grade) && e.kind && !happy.has(e.kind)) { happy.add(e.kind); save.set('done', [...happy]) }
-      if (/adores|fine/.test(e.grade) && learned < LEARN) { save.set('learned', ++learned); if (learned === LEARN && save.settings.guide === 'first') note(st.solo ? '<b>You know the job now.</b> The arrow stops now, the picture stays.' : '<b>You know the job now.</b>', 'paid', 6) } }
-    else if (e.e === 'strike') note(`<b>Strike.</b> ${esc(e.why)}`, 'bad', 3.6)
-    else if (e.e === 'down' && e.p !== my) note(`<b>${esc(nameOf(e.p))} is down.</b> Hold ${KEYS.use[pad ? 1 : 0]} next to them for ${REVIVE} s.`, 'bad', 3.6)
-    else if (e.e === 'up' && e.p !== my) note(`<b>${esc(nameOf(e.p))} is back.</b>`, 'paid')
-    else if (e.e === 'loose') note(`<b>${esc(MONSTERS[e.kind || st.guests.find(g => g.id === e.g)?.kind]?.name || 'Somebody')} left the chair.</b>`, 'bad')
+      if (/adores|fine/.test(e.grade) && learned < LEARN) { save.set('learned', ++learned); if (learned === LEARN && save.settings.guide === 'first') note(st.solo ? `<b>${tr('You know the job now.')}</b> ${tr('The arrow stops now, the picture stays.')}` : `<b>${tr('You know the job now.')}</b>`, 'paid', 6) } }
+    else if (e.e === 'strike') note(`<b>${tr('Strike.')}</b> ${esc(tr(e.why))}`, 'bad', 3.6)
+    else if (e.e === 'down' && e.p !== my) note(`<b>${esc(T('{name} is down.', { name: nameOf(e.p) }))}</b> ${T('Hold {key} next to them for {n} s.', { key: KEYS.use[pad ? 1 : 0], n: REVIVE })}`, 'bad', 3.6)
+    else if (e.e === 'up' && e.p !== my) note(`<b>${esc(T('{name} is back.', { name: nameOf(e.p) }))}</b>`, 'paid')
+    else if (e.e === 'loose') note(`<b>${esc(T('{g} left the chair.', { g: MONSTERS[e.kind || st.guests.find(g => g.id === e.g)?.kind]?.name || 'Somebody' }))}</b>`, 'bad')
     else if (e.e === 'ping') ping(e) }
   addEventListener('keydown', e => { if (card && e.code === 'Space' && !root.hidden && !/^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) { e.preventDefault(); closeCard() } })
   return { frame, event, toast, word, reset, voice: l => { talk = l && typeof l === 'object' ? l : {} }, list(on) { listOn = !!on; hide(R.list, !on); cls(root, 'listing', on) }, get players() { return st?.players || {} }, get me() { return my }, get clock() { return st?.clock }, get card() { return card?.k || null }, get learning() { return learning() } }

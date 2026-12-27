@@ -2,9 +2,9 @@
 // Every value is checked on the way in. Broken, missing or foreign data gives the default. A full or blocked storage never stops the game.
 import { NIGHTS, UPGRADES, KINDS, LOOKS, STYLES } from './data.js'
 const P = 'deadends.', MAX_PHOTOS = 40
-export const SETTINGS = { master: .8, music: .6, voice: 1, sens: 1, fov: 78, bob: true, flash: true, quality: 'auto', voiceMode: 'open', colorHelp: false, bigText: false, guide: 'first' }
+export const SETTINGS = { muted: false, master: .8, music: .6, voice: 1, sens: 1, fov: 78, bob: true, flash: true, quality: 'auto', voiceMode: 'open', colorHelp: false, bigText: false, guide: 'first', lang: 'en' }
 export const RANGE = { master: [0, 1], music: [0, 1], voice: [0, 1], sens: [.2, 3], fov: [60, 100] }
-export const CHOICE = { quality: ['auto', 'low', 'mid', 'high'], voiceMode: ['open', 'push', 'off'], guide: ['first', 'always', 'off'] }
+export const CHOICE = { quality: ['auto', 'low', 'mid', 'high'], voiceMode: ['open', 'push', 'off'], guide: ['first', 'always', 'off'], lang: ['en', 'de'] }
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v), int = (v, a, b) => Number.isFinite(v) ? Math.max(a, Math.min(b, Math.round(v))) : undefined
 const some = (v, all) => Array.isArray(v) ? [...new Set(v.filter(x => all.includes(x)))] : undefined
 const isPic = u => typeof u === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(u)
