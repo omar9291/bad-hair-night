@@ -23,7 +23,7 @@ export function makeMirror(renderer) {
     render(scene, camera, hide, show) {
       camera.getWorldPosition(eye); const x = glass.position.x, d = eye.z - GLASS_Z, far = Math.hypot(eye.x - x, d); box.min.set(x - W / 2, MIRROR.y - H / 2, GLASS_Z - .01); box.max.set(x + W / 2, MIRROR.y + H / 2, GLASS_Z + .01)
       fr.setFromProjectionMatrix(mx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); M.on = d > .03 && far < 11 && fr.intersectsBox(box); if (!M.on) return false
-      // the picture in the glass depends on where the eye is, not on where it looks. Standing still, far away or from the other room it is drawn less often: puppets move 12 times a second
+      // the picture in the glass depends on where the eye is, not on where it looks. Standing still, far away or from the other room it is drawn less often
       const still = Math.abs(eye.x - seen.x) + Math.abs(eye.y - seen.y) + Math.abs(eye.z - seen.z) < .003 && x === seen.w, every = eye.x > 5.1 ? 3 : far > 5.5 || still ? 2 : 1; if (++skip < every) return false
       skip = 0; seen.set(eye.x, eye.y, eye.z, x)
       // only as many pixels as the glass covers on the screen, in steps, so nothing shimmers while walking

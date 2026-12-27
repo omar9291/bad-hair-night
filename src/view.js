@@ -64,7 +64,7 @@ export async function makeView(canvas, { onProgress = () => { } } = {}) {
   view.title = at => { if (mode === 'play') view.stop(); mode = 'title'; if (at || !demo) titleAt = t - (+at || 0);     // from the title to the room screen the camera goes on without a jump
     S = null; hands.group.visible = false; view.aim = NONE }
   view.sync = (state, id) => { if (!state || mode !== 'play') return; S = state; my = String(id) }
-  view.input = i => { inp.move[0] = i?.move?.[0] || 0; inp.move[1] = i?.move?.[1] || 0; inp.look[0] += i?.look?.[0] || 0; inp.look[1] += i?.look?.[1] || 0; inp.run = !!i?.run; inp.pad = !!i?.pad }     // move: right and forward, look: right and down in radians
+  view.input = i => { inp.move[0] = i?.move?.[0] || 0; inp.move[1] = i?.move?.[1] || 0; inp.look[0] += i?.look?.[0] || 0; inp.look[1] += i?.look?.[1] || 0; inp.run = !!i?.run; inp.pad = !!i?.pad; inp.touch = !!i?.touch }     // move: right and forward, look: right and down in radians
   view.used = ok => { usedAt = t; hands.use(undefined, ok !== false) }
   view.event = (e, state) => {
     world.event(e); try { bits.event(e, state, my) } catch (x) { console.warn('bits', x) } for (const o of guests.values()) try { o.p.burst(e) } catch (x) { console.warn(x) }
@@ -102,14 +102,16 @@ export async function makeView(canvas, { onProgress = () => { } } = {}) {
     if (d.y < 0) { const k = -o.y / d.y; for (const p of S.puddles || []) if (Math.hypot(o.x + d.x * k - p.x, o.z + d.z * k - p.z) < (p.r || .4) && flat(p) <= TOOLS.dryer.reach) put(k - .01, { type: 'puddle', id: p.id, text: tool === 'dryer' ? 'Dry the puddle' : 'Wet floor. The dryer helps' }) }
     return best
   }
-  function aim() {
+  // at = [x, y] of a finger on the picture, -1 to 1. Without it the middle, that is the crosshair
+  function aim(at) {
     if (!S || S.players[my]?.down || S.players[my]?.slip > 0) return NONE
-    camera.getWorldPosition(O); camera.getWorldDirection(D); let a = look(O, D); const point = O.clone().addScaledVector(D, Math.min(a.dist, 12)); if (a.glass && point.z < GLASS_Z) point.z = 2 * GLASS_Z - point.z     // seen in the glass: a shout marks the head itself, not a spot behind the wall
+    camera.getWorldPosition(O); if (at) D.set(at[0], at[1], .5).unproject(camera).sub(O).normalize(); else camera.getWorldDirection(D); let a = look(O, D); const point = O.clone().addScaledVector(D, Math.min(a.dist, 12)); if (a.glass && point.z < GLASS_Z) point.z = 2 * GLASS_Z - point.z     // seen in the glass: a shout marks the head itself, not a spot behind the wall
     // a small cone helps thumbs and shaky hands: two rings of rays, only for hair and only near somebody
     if (a.type !== 'hair' && (a.type === 'none' || a.type === 'guest' || a.type === 'mirror') && [...guests.values()].some(q => flat(q.g) < 2.2)) { RX.set(1, 0, 0).applyQuaternion(camera.quaternion); RY.set(0, 1, 0).applyQuaternion(camera.quaternion); out: for (const r of [.017, .035]) for (let i = 0; i < 6; i++) { const w = i / 6 * 6.283 + r * 30, b = look(O, V().copy(D).addScaledVector(RX, Math.cos(w) * r).addScaledVector(RY, Math.sin(w) * r).normalize()); if (b.type === 'hair') { a = b; break out } } }
     a.point = { x: point.x, y: point.y, z: point.z }; delete a.near; delete a.h; delete a.glass; return a
   }
   view.point = () => view.aim?.point || null
+  view.at = (x, y) => { const r = canvas.getBoundingClientRect(); return aim([(x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2]) }
 
   // ---------- title: a slow camera through the salon at night, with three guests ----------
   let demo = null; const wish = (id, k = 0) => { const s = STYLES.find(q => q.id === id); return SLOTS.map((_, i) => [s.len[i], s.col[i], s.puff[i], k]) }
@@ -128,9 +130,9 @@ export async function makeView(canvas, { onProgress = () => { } } = {}) {
   // ---------- one picture ----------
   view.frame = dt => {
     const now = performance.now(), real = last ? (now - last) / 1000 : 0; last = now; dt = clamp(dt || 0, 0, .1); t += dt; const n = Math.floor(t * PUPPET_FPS), beat = n !== frameNo; frameNo = n; if (quality === 'auto' && auto.frame(real)) size(); if (!post.target) size()
-    const play = mode === 'play' && S, st = play ? S : titleState(dt), mine = play ? S.players?.[my] : null; ctx.t = t; ctx.state = st; ctx.frame = n; ctx.me = P.me
-    if (play) { P.drag = inp.pad && view.aim.type === 'hair' ? .55 : 1; P.step(dt, inp, S, mine); hands.set(mine?.tool, mine?.dye); hands.frame(dt, { lamp: world.lamp, moving: P.speed > .5, running: P.me.run, down: !!mine?.down || mine?.slip > 0, read: view.aim.type === 'card' || view.aim.type === 'poster' }) } inp.look[0] = inp.look[1] = 0
-    people(st, dt); if (beat) bits.step(play ? S.tips : 0)
+    const play = mode === 'play' && S, st = play ? S : titleState(dt), mine = play ? S.players?.[my] : null; ctx.t = t; ctx.state = st; ctx.frame = n; ctx.k = t * PUPPET_FPS - n; ctx.me = P.me
+    if (play) { P.drag = view.aim.type !== 'hair' ? 1 : inp.pad ? .55 : inp.touch ? .7 : 1; P.step(dt, inp, S, mine); hands.set(mine?.tool, mine?.dye); hands.frame(dt, { lamp: world.lamp, moving: P.speed > .5, running: P.me.run, down: !!mine?.down || mine?.slip > 0, read: view.aim.type === 'card' || view.aim.type === 'poster' }) } inp.look[0] = inp.look[1] = 0
+    people(st, dt); if (beat) bits.step(play ? S.tips : 0); bits.show(ctx.k)
     // soft dark spots under everybody
     const blobs = []; for (const o of guests.values()) if (blobs.length < 5 && o.p.group.visible) blobs.push([o.g.x, o.g.st === 'sit' ? .5 : .35, o.g.z, .4]); for (const f of friends.values()) if (blobs.length < 9) blobs.push([f.p.x, .3, f.p.z, .32]); if (play) blobs.push([P.me.x, .25, P.me.z, .26]); blobs.push([world.mirrorX ?? MIRROR.spots.P, .22, MIRROR.z, .34], [0, .3, 1.55, .5]); world.update(dt, st, blobs, beat); mirror.glass.position.x = world.mirrorX; mirror.U.uShake.value = world.rolling ? .4 + .6 * Math.random() : 0; mirror.U.uLamp.value = world.lamp
     for (const q of rack) { const on = play && view.aim.type === 'tool' && view.aim.id === q.userData.id; q.visible = !play || mine?.tool !== q.userData.id; if (beat) q.position.y += ((on ? .035 : 0) + q.userData.y - q.position.y) * .6 } for (let i = pings.length; i--;) { const p = pings[i]; p.t += dt; const b = Math.floor(p.t * 12) / 12; p.s.scale.setScalar((.2 + .06 * Math.sin(b * 9)) * clamp(p.s.position.distanceTo(camera.position) / 3, .8, 2.4)); p.s.material.opacity = clamp((3 - p.t) * 2, 0, 1); if (p.t > 3) { kill(p.s); pings.splice(i, 1) } }

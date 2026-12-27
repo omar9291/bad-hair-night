@@ -1,5 +1,5 @@
 // The small clay things that fly, fall and pile up: coins, notes, dust puffs, sparks, stone shards, the broken comb. All of them come from props.glb.
-// Only a picture: nothing in here changes the rules. Everything moves at the 12 steps per second of the puppets.
+// Only a picture: nothing in here changes the rules. The way is made in the 12 steps per second of the puppets, show(k) draws every picture in between.
 import * as THREE from 'three'
 import { PUPPET_FPS as FPS, SEAT_HEAD, SLOTS } from './data.js'
 import { rnd } from './hair.js'
@@ -23,11 +23,12 @@ export function makeBits(scene, A) {
     if (live.length >= MOST) return; const o = take(name); if (!o) return
     o.position.copy(p); o.rotation.set(R(0, 6), R(0, 6), R(0, 6)); o.scale.setScalar(.001); o.visible = false; if (tint && o.material.color) o.material.color.set(tint); live.push({ name, o, v: v.clone(), spin: [...spin], life, wait, g: floor ? g : g || 0, floor, size, grow, f: 0 }) }
   function move(b) {
-    const { o, v, spin } = b; if (b.wait-- > 0) return true; if (++b.f > b.life) { rest(b); return false }
-    o.visible = true; v.y -= b.g / FPS; o.position.addScaledVector(v, 1 / FPS); o.rotation.x += spin[0]; o.rotation.y += spin[1]; o.rotation.z += spin[2]
+    const { o, v, spin } = b; b.from = null; if (b.wait-- > 0) return true; if (++b.f > b.life) { rest(b); return false }
+    if (o.visible) b.from = { p: b.p, r: b.r, s: b.s }; if (b.p) { o.position.copy(b.p); o.rotation.copy(b.r) } o.visible = true; v.y -= b.g / FPS; o.position.addScaledVector(v, 1 / FPS); o.rotation.x += spin[0]; o.rotation.y += spin[1]; o.rotation.z += spin[2]
     if (b.floor) { const [turn, h] = lie(b.name); if (o.position.y < h * b.size) { o.position.y = h * b.size
       if (v.y < -1.1) { v.set(v.x * .55, -v.y * .34, v.z * .55); for (let i = 0; i < 3; i++) spin[i] *= .6 } else { v.set(0, 0, 0); b.g = 0; spin.fill(0); const y = o.rotation.y; turn ? o.rotation.set(turn, 0, y) : o.rotation.set(0, y, 0) } } }
-    const left = b.life - b.f, pop = b.f === 1 ? .6 : b.f === 2 ? 1.18 : left === 1 ? .7 : left === 0 ? .35 : 1; o.scale.setScalar(b.size * pop * b.grow ** b.f); return true }
+    const left = b.life - b.f, pop = b.f === 1 ? .6 : b.f === 2 ? 1.18 : left === 1 ? .7 : left === 0 ? .35 : 1; b.s = b.size * pop * b.grow ** b.f; o.scale.setScalar(b.s); b.p = o.position.clone(); b.r = o.rotation.clone(); return true }
+  function show(k) { for (const b of live) { const a = b.from; if (!a) continue; b.o.position.lerpVectors(a.p, b.p, k); if (b.g || !b.floor) b.o.rotation.set(a.r.x + (b.r.x - a.r.x) * k, a.r.y + (b.r.y - a.r.y) * k, a.r.z + (b.r.z - a.r.z) * k); b.o.scale.setScalar(a.s + (b.s - a.s) * k) } }
 
   // ---- what flies when ----
   const S3 = s => [R(-s, s), R(-s, s), R(-s, s)]
@@ -54,5 +55,5 @@ export function makeBits(scene, A) {
     for (let i = live.length; i--;) if (!move(live[i])) live.splice(i, 1)
     if (tips !== shown) { for (const t of till) { const on = tips >= t.from; if (on && !t.m.visible) t.f = shown < 0 ? 9 : 0; t.m.visible = on } shown = tips }
     for (const t of till) if (t.m.visible && t.f < 9) t.m.scale.setScalar(POP[Math.min(t.f++, 4)]) }
-  return { event, step, live, clear() { for (const b of live.splice(0)) rest(b); why.clear(); last = null; shown = -1; for (const t of till) { t.m.visible = false; t.m.scale.setScalar(1); t.f = 9 } } }
+  return { event, step, show, live, clear() { for (const b of live.splice(0)) rest(b); why.clear(); last = null; shown = -1; for (const t of till) { t.m.visible = false; t.m.scale.setScalar(1); t.f = 9 } } }
 }

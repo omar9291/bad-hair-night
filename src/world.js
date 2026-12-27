@@ -276,7 +276,7 @@ export async function makeWorld(renderer, scene, A, onProgress = () => { }) {
   let t = 0, on = true, since = 9, brown = 0, flutter = 0, open = 0, doorK = 0, doorT = 0, bellT = 9, swK = 1, broken = 1; const q0 = node.blinds.map(b => b.quaternion.clone()), y0 = node.blinds.map(b => b.position.y), axis = V(0, 0, 1), dq = new THREE.Quaternion(), door0 = node.door?.rotation.y || 0, sw0 = node.switch?.rotation.z || 0, spots = Object.values(CHAIRS)
   W.event = e => { if (e.e === 'arrive' || e.e === 'finish' || e.e === 'strike') { doorT = e.e === 'arrive' ? 1.6 : 6; bellT = e.e === 'arrive' ? 0 : bellT } else if (e.e === 'blinds' && e.open) flutter = 1; else if (e.e === 'lights') since = 0 }
   // blobs = [x, y, z, radius] of everybody in the room, for the soft dark under and between them
-  W.update = (dt, state, blobs, beat) => {
+  let odd = false; W.update = (dt, state, blobs, beat) => {
     t += dt; since += dt; const want = state ? state.lights !== false : true; if (want !== on) { on = want; since = 0 }
     // switching on stutters once like an old tube, off goes at once and the wires glow for a moment.
     // The whole room never flashes more than three times a second: that is the limit for people with epilepsy. Only the small arcs flicker fast
@@ -298,7 +298,7 @@ export async function makeWorld(renderer, scene, A, onProgress = () => { }) {
     for (const p of panes) { p.userData.U.uT.value = t; p.userData.U.uFlash.value = 0 } cone.uniforms.uK.value = k; W.cones.forEach(c => c.visible = k > .02); W.shafts.visible = open > .02; W.shafts.material.uniforms.uK.value = open; W.shafts.material.uniforms.uT.value = t; const D = W.dust.material.uniforms; D.uT.value = t; D.uK.value = k; D.uM.value = open
     puddles.forEach((m, i) => { const p = state?.puddles?.[i]; m.visible = !!p; if (p) { m.position.set(p.x, .008 + i * .0006, p.z); m.scale.setScalar((p.r || .4) * 1.18); m.rotation.z = (p.id || i) * 1.7 } })
     for (let i = 0; i < OCC; i++) { const b = blobs?.[i]; b ? put(11 + i, ...b) : put(11 + i, 0, -9, 0, 0) } cards(state); notes(state); signs(dt)
-    if (beat) { key.shadow.needsUpdate = k > .02; moon.shadow.needsUpdate = open > .02 } }     // puppets move 12 times a second, so do their shadows
+    odd = !odd; if (odd) key.shadow.needsUpdate = k > .02; else moon.shadow.needsUpdate = open > .02 }     // the figures move in every picture. The two shadows take turns, so no picture pays for both
   W.setQuality = q => { const s = q > 1 ? 2048 : q ? 1536 : 1024; if (key.shadow.mapSize.x !== s) { key.shadow.mapSize.setScalar(s); key.shadow.map?.dispose(); key.shadow.map = null; key.shadow.needsUpdate = true } W.dust.visible = q > 0 }
   W.bump = () => { bellT = 0 }
   return W

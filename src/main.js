@@ -3,6 +3,7 @@ import { VERSION, NIGHTS, COLORS, MONSTERS } from './data.js'
 import { makeView } from './view.js'
 import { makeSession } from './session.js'
 import { makeUI } from './ui.js'
+import { dev } from './hud.js'
 import { makeAudio } from './audio.js'
 import { makeInput } from './input.js'
 import { save } from './save.js'
@@ -20,7 +21,7 @@ function mode(m) { G.mode = m; document.body.dataset.mode = m; if (m !== 'play')
 function title() { s.leave(); G.solo = false; G.match = null; G.pending = null; mode('title'); view.stop(); view.title(0); ui.show('title', { ...me(), desktop: !!window.deadends?.quit, version: VERSION }); audio.scene?.('title') }
 function room() { mode('room'); view.stop(); view.title(0); drawRoom(); audio.scene?.('title') }
 function drawRoom() { const l = s.lobby; if (l) ui.show('room', { ...l, me: s.id, isHost: s.isHost, solo: G.solo, link: l.code ? link(l.code) : '', ...(s.isHost ? progress() : {}) }) }
-function play() { mode('play'); s.pause?.(false); ui.show('play', {}); input.lock() }
+function play() { mode('play'); s.pause?.(false); ui.show('play', {}); input.lock(); if (dev.touch) navigator.wakeLock?.request('screen').catch(() => { }) }     // who reads the card touches nothing for a while, the screen stays on
 function pause() { if (G.mode !== 'play') return; mode('pause'); s.pause?.(true); ui.show('pause', { solo: G.solo, isHost: s.isHost, code: s.lobby?.code }) }
 function over(won) {
   const st = s.state; if (!st) return; const r = st.results || {}, night = st.night; mode('over')
@@ -55,24 +56,29 @@ function apply() { audio.volume({ master: set.muted ? 0 : set.master, music: set
 
 // ---------- what a button means in the salon ----------
 const say = r => { if (r && r.ok === false && r.why) ui.toast(r.why) }
+const aimed = () => G.tap || view.aim          // a finger on the thing itself counts instead of the crosshair
 function fire() {
-  const a = view.aim; if (!a) return
+  const a = aimed(); if (!a) return
   if (a.type === 'hair') { const r = s.act({ a: 'hair', g: a.id, s: a.slot, via: a.via || 'eye' }); say(r); view.used?.(r?.ok !== false) } else if (a.type === 'puddle') say(s.act({ a: 'dry', p: a.id })); else if (a.type === 'guest' || a.type === 'friend') view.used?.(false); else use()
 }
 function use() {
-  const a = view.aim, st = s.state; if (!a || !st) return; const g = st.guests.find(g => g.id === a.id)
+  const a = aimed(), st = s.state; if (!a || !st) return; const g = st.guests.find(g => g.id === a.id)
   if (a.type === 'tool') say(s.act({ a: 'take', tool: a.id })); else if (a.type === 'mirror') say(s.act({ a: 'mirror', dir: 1 })); else if (a.type === 'blinds') say(s.act({ a: 'blinds' })); else if (a.type === 'lights') say(s.act({ a: 'lights' }))
   else if (a.type === 'poster') { mode('pause'); ON.help() } else if (a.type === 'bell') s.act({ a: 'ping', ...(a.point || { x: 2.4, y: 1.1, z: 2.75 }) }); else if (a.type === 'puddle') say(s.act({ a: 'dry', p: a.id }))
   else if (g?.st === 'loose') say(s.act({ a: 'back', g: g.id })); else if ((a.type === 'guest' || a.type === 'hair') && g?.st === 'sit' && g.now === 'strike' && ui.learning) ui.toast(g.known ? `Not ready yet. ${MONSTERS[g.kind].name} would walk out angry.` : 'Look at the card in the back room first.')
   else if ((a.type === 'guest' || a.type === 'hair') && g?.st === 'sit') G.hold = { what: 'done', id: g.id, t: 0, need: 1 }; else if (a.type === 'friend') { G.hold = { what: 'revive', id: a.id, t: 0, need: 3 }; say(s.act({ a: 'revive', p: a.id, on: true })) }
 }
+// A short tap on a thing of the room does what the button would do. Customers and friends need the hand held down, so they are not in here
+function tap(x, y) {
+  const a = view.at(x, y); if (a.type === 'mirror') return say(s.act({ a: 'mirror', dir: a.side || 1 })); const loose = a.type === 'guest' && s.state?.guests.find(g => g.id === a.id)?.st === 'loose'
+  if (loose || /^(hair|puddle|tool|blinds|lights|bell|poster)$/.test(a.type)) { G.tap = a; try { fire() } finally { G.tap = null } if (loose) use() } }
 function stopHold() { const h = G.hold; G.hold = null; if (h?.what === 'revive') s?.act({ a: 'revive', p: h.id, on: false }) }
 function holding(dt) {
   const h = G.hold, a = view.aim; if (!h) return; if (!a || a.id !== h.id) return stopHold(); h.t += dt
   if (h.what === 'done' && h.t >= h.need) { G.hold = null; say(s.act({ a: 'done', g: h.id })) } else if (h.what === 'revive' && !s.state.players[h.id]?.down) G.hold = null
 }
 function color() { const p = s.state?.players[s.id]; if (!p) return; if (p.tool !== 'dye') return ui.toast('Take the dye gun first.'); s.act({ a: 'color', dye: p.dye % (COLORS.length - 1) + 1 }) }
-const BTN = { fire, use, color, other: () => { if (view.aim?.type === 'mirror') say(s.act({ a: 'mirror', dir: -1 })) }, ping: () => { const p = view.aim?.point || view.point?.(); if (p) s.act({ a: 'ping', x: p.x, y: p.y, z: p.z }) }, talk: () => s.voice?.talk?.(true), mute: () => { const m = s.voice?.mute?.(); if (m !== undefined) ui.toast(m ? 'Your microphone is off.' : 'Your microphone is on.') }, sound: () => ui.sound(), list: () => ui.list?.(true), pause }
+const BTN = { fire, use, color, other: () => { if (view.aim?.type === 'mirror') say(s.act({ a: 'mirror', dir: -1 })) }, ping: () => { const p = view.aim?.point || view.point?.(); if (p) s.act({ a: 'ping', x: p.x, y: p.y, z: p.z }) }, talk: () => s.voice?.talk?.(true), mute: () => { const m = s.voice?.mute?.(); G.micOff = !!m; if (m !== undefined) ui.toast(m ? 'Your microphone is off.' : 'Your microphone is on.') }, sound: () => ui.sound(), list: () => ui.list?.(true), pause }
 
 // ---------- events ----------
 async function onEvent(e, st) {
@@ -91,7 +97,8 @@ function frame(t) {
   requestAnimationFrame(frame); const dt = Math.min(.1, (t - last) / 1000); last = t
   try {
     s.frame(t); const st = s.state, on = G.mode === 'play', i = input.read(dt), live = st && G.match === st.match && G.mode !== 'title' && G.mode !== 'room'
-    view.input(on ? i : { move: [0, 0], look: [0, 0], run: false }); if (live) { view.sync(st, s.id, dt); holding(dt); poseT += dt; if (poseT > 1 / 15) { poseT = 0; s.pose(view.me) } ui.hud(st, s.id, view.aim, { hold: G.hold ? Math.min(1, G.hold.t / G.hold.need) : 0, pad: input.pad, free: on && !input.locked && !input.pad, card: wishCard }) }
+    view.input(on ? i : { move: [0, 0], look: [0, 0], run: false }); if (live) { view.sync(st, s.id, dt); holding(dt); poseT += dt; if (poseT > 1 / 15) { poseT = 0; s.pose(view.me) } ui.hud(st, s.id, view.aim, { hold: G.hold ? Math.min(1, G.hold.t / G.hold.need) : 0, pad: input.pad, free: on && !input.locked && !input.pad && !input.touch, card: wishCard }) }
+    input.buttons({ on: on && live && input.touch, aim: view.aim, me: st?.players[s.id], many: st && Object.keys(st.players).length > 1, voice: set.voiceMode, muted: G.micOff, hold: G.hold ? Math.min(1, G.hold.t / G.hold.need) : 0 })
     view.frame(dt); audio.frame(live ? st : null, { ...view.me, id: s.id }, dt); G.err = 0
   } catch (e) { if (!G.err || t - G.err > 3000) console.error(e); G.err ||= t }
 }
@@ -102,8 +109,10 @@ async function boot() {
   audio = makeAudio(); view = await makeView(canvas, { onProgress: k => ui.show('load', { k, text: 'Sharpening scissors' }) })
   s = makeSession({ onState, onEvent, onNote: t => ui.toast(t),
     onLobby: () => { if (G.mode === 'room') drawRoom(); else if (['over', 'play', 'pause'].includes(G.mode) && s.lobby?.phase === 'room' && !s.isHost) { G.match = null; room() } }, onError: e => fail(e), onVoice: v => { ui.voice?.(v); audio.talk?.(v) } })
-  input = makeInput(canvas, { playing: () => G.mode === 'play', down: b => { audio.unlock(); if (G.mode === 'play') BTN[b]?.(); else if (b === 'pause' && G.mode === 'pause') play() }, up: b => { if (b === 'use') stopHold(); else if (b === 'talk') s.voice?.talk?.(false); else if (b === 'list') ui.list?.(false) }, word: w => s.act({ a: 'say', w }), unlocked: () => { if (G.mode === 'play' && !Q.has('test')) pause() } })
-  addEventListener('resize', () => view.resize?.()); addEventListener('pointerdown', () => audio.unlock(), { once: true }); apply()
+  input = makeInput(canvas, { playing: () => G.mode === 'play', down: b => { audio.unlock(); if (G.mode === 'play') BTN[b]?.(); else if (b === 'pause' && G.mode === 'pause') play() }, up: b => { if (b === 'use') stopHold(); else if (b === 'talk') s.voice?.talk?.(false); else if (b === 'list') ui.list?.(false) }, word: w => s.act({ a: 'say', w }), dye: n => s.act({ a: 'color', dye: n }), tap, changed: () => ui.touch(), unlocked: () => { if (G.mode === 'play' && !Q.has('test')) pause() } })
+  addEventListener('resize', () => view.resize?.()); for (const e of ['pointerdown', 'touchend']) addEventListener(e, () => audio.unlock(), { capture: true, passive: true }); apply()     // Safari allows sound only when the finger goes up, and takes it away again after a phone call
+  // without a caught mouse nothing else notices that the player went to another app
+  document.addEventListener('visibilitychange', () => { if (document.hidden && dev.touch && !Q.has('test')) pause() })
   const code = (location.hash.slice(1) || Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); requestAnimationFrame(frame); title(); if (code.length === 5) { history.replaceState(null, '', location.pathname + location.search); ON.join(code) } else if (s.last) ON.join(s.last)
   window.__game = { G, s, view, ui, audio, ON, BTN }; window.__ready = true
 }

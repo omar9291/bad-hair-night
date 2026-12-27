@@ -1,7 +1,7 @@
-// Every character. All motion runs in PUPPET_FPS steps like a stop-motion film: a pose is held, then it snaps over with a little overshoot.
+// Every character. The poses are made in PUPPET_FPS steps, every picture in between is drawn: ctx.k (0..1) says how far the way from the last pose to the new one is. Without ctx.k the new pose shows at once.
 import * as THREE from 'three'
 import { MONSTERS, PUPPET_FPS, SEAT_HEAD, LOOKS, SLOTS, styleOf, GRADES } from './data.js'
-import { makeHair, combed, rayRod, stepFloor, rnd, HEAD_R } from './hair.js'
+import { makeHair, combed, rayRod, stepFloor, showFloor, rnd, HEAD_R } from './hair.js'
 import { toolModel } from './hands.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
@@ -41,7 +41,7 @@ const stands = {}; function standStylist(look) {
 let dot; const glowTex = () => { if (dot) return dot; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return dot = new THREE.CanvasTexture(c) }
 const glow = (c, size) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); s.scale.setScalar(size); s.visible = false; return s }
 // a value that snaps to its target in two or three steps and shoots a little over it
-class Ch { constructor(x = 0, k = .62, d = .34) { this.x = this.to = this.rest = x; this.v = 0; this.k = k; this.d = d } step() { this.v = this.v * this.d + (this.to - this.x) * this.k; this.x += this.v } snap(x = this.to) { this.x = this.to = x; this.v = 0 } }
+class Ch { constructor(x = 0, k = .62, d = .34) { this.x = this.was = this.to = this.rest = x; this.v = 0; this.k = k; this.d = d } see(k) { return this.was + (this.x - this.was) * k } step() { this.was = this.x; this.v = this.v * this.d + (this.to - this.x) * this.k; this.x += this.v } snap(x = this.to) { this.x = this.was = this.to = x; this.v = 0 } }
 const top = o => { const b = new THREE.Box3().setFromObject(o); return b.isEmpty() ? 0 : b.max.y }
 const tilt = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ')
 // moves a named part against the pose it has in the file
@@ -134,7 +134,7 @@ export function makeGuest(kind, A) {
   const ch = {}; for (const [k, x] of Object.entries({ hy: 0, hp: 0, hr: 0, hup: 0, hf: 0, bp: 0, br: 0, by: 0, bs: 1, bu: 0, jaw: 0, lid: 0, eyx: 0, eyy: 0, alx: 0, alz: 0, arx: 0, arz: 0, ear: 0, cape: 0, nose: 0, tap: 0 })) ch[k] = new Ch(x)
   ch.lid.d = ch.jaw.d = .15; ch.lid.k = .85; ch.eyx.k = ch.eyy.k = .9; ch.eyx.d = ch.eyy.d = 0; if (kind === 'medusa') { ch.hy.k = .75; ch.hy.d = .22 } if (kind === 'bog') for (const k of ['hy', 'hp', 'hr', 'br', 'bp']) ch[k].k = .3
   const r = { kind, id: null, n: 0, act: 'calm', mood: 0, stir: 0, spark: 0, arc: 0, eyes: 0, bubble: 0, breath: 0, scream: 0, re: null, st: null, was: null, since: 0, dist: 0, seat: false, pose: 0, look: null }
-  const m4 = new THREE.Matrix4(), pos = V(), old = V(), headWas = V(), tmp = V(), tmp2 = V(); let last = -1, first = true, yaw = 0, yawWas = 0, seed = 0, shown = 1, flick = 0, leave = 'fine', gaze = { y: 0, p: 0, until: 0 }
+  const m4 = new THREE.Matrix4(), pos = V(), old = V(), stood = V(), headWas = V(), tmp = V(), tmp2 = V(); let last = -1, first = true, yaw = 0, yawWas = 0, seed = 0, shown = 1, flick = 0, leave = 'fine', gaze = { y: 0, p: 0, until: 0 }
   // ---- effects that belong to a kind ----
   const fx = {}, bolts = all(/^bolt/i).slice(0, 2)
   if (kind === 'frank') { fx.arc = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 2.1, 5), side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); fx.arc.frustumCulled = false; fx.arc.visible = false; head.add(fx.arc)
@@ -194,9 +194,9 @@ export function makeGuest(kind, A) {
   }
 
   const limbs = kind === 'doll' ? ['hand_L', 'hand_R', 'leg_L', 'leg_R'].map(q => joint(N(q))) : []; r.limb = limbs.map(() => [0, 0, 0])
-  function write(g) {
+  function write(g, k = 1) {
     limbs.forEach((j, i) => j(...r.limb[i]))
-    const x = c => ch[c].x, sq = 1 / Math.sqrt(clamp(x('bs'), .5, 1.6)), py = r.seat ? .6 : 0
+    const x = c => ch[c].see(k), sq = 1 / Math.sqrt(clamp(x('bs'), .5, 1.6)), py = r.seat ? .6 : 0
     lean.rotation.set(x('bp'), x('by'), x('br'), 'YXZ'); lean.scale.set(sq, x('bs'), sq); lean.position.y = py + x('bu'); const dy = -py + (r.seat ? 0 : rise)
     for (const o of loose) o.position.y = o.userData.ly + (o === stand || o === sit ? -py : dy)
     J.head(x('hp'), x('hy'), x('hr'), 0, x('hup') + dy, x('hf')); J.jaw(clamp(x('jaw'), 0, 1.4) * opens, 0, 0, 0, -clamp(x('jaw'), 0, 1.4) * .01, 0)
@@ -210,23 +210,31 @@ export function makeGuest(kind, A) {
   function effects(g) {
     const n = r.n
     if (kind === 'frank') { fx.gl.forEach((s, i) => { s.visible = r.spark > .1; s.material.opacity = clamp(r.spark * (.7 + .3 * rnd(n + i)), 0, 1); s.scale.setScalar((.15 + .13 * r.spark) * (.85 + .3 * rnd(n * 2 + i))) }); for (const m of fx.boltMat) m.emissiveIntensity = r.spark * 4; fx.arc.visible = !!r.arc || (r.act === 'cue' && n % 4 < 2); if (fx.arc.visible) arcGeo(n, !!r.arc) }
-    if (kind === 'bog') { const wet = hair.slots.filter(s => s.wet && s.len); fx.drops.forEach((d, i) => { if (d.p.y > .01) { d.v += 9 / PUPPET_FPS; d.p.y -= d.v / PUPPET_FPS } else if (--d.wait <= 0) { d.wait = 5 + Math.floor(rnd(n + i) * 26); d.v = 0; const s = wet[Math.floor(rnd(n * 3 + i) * wet.length)]; if (s && g.st !== 'out') { tmp.copy(s.p).multiplyScalar(1.25).setY(s.p.y - .06); head.updateWorldMatrix(true, false); head.localToWorld(tmp); group.worldToLocal(tmp); d.p.copy(tmp) } else d.p.y = -9 } else d.p.y = -9; fx.water.setMatrixAt(i, m4.makeTranslation(d.p.x, d.p.y, d.p.z)) }); fx.water.instanceMatrix.needsUpdate = true }
-    if (kind === 'banshee') { fx.bubble.visible = r.bubble > .12; fx.bubble.scale.setScalar(.25 + r.bubble * .95); const loud = r.act === 'live' || r.scream > 0; fx.rings.forEach((m, i) => { const k = ((n + i * 4) % 12) / 12; m.visible = loud; m.position.set(0, SEAT_HEAD - .05, .3 + k * 1.6); m.scale.setScalar(.12 + k * 1.5); m.material.opacity = (1 - k) * .5 }) ; if (r.scream > 0) r.scream-- }
-    if (kind === 'nana') { const want = shown; flick += Math.sign(want - flick) * .25; const o = flick * (flick < 1 && n % 2 ? .35 : 1); group.visible = o > .02; for (const m of ghostMats) m.opacity = .76 * o }
+    if (kind === 'bog') { const wet = hair.slots.filter(s => s.wet && s.len); fx.drops.forEach((d, i) => { d.fell = 0; if (d.p.y > .01) { d.v += 9 / PUPPET_FPS; d.fell = d.v / PUPPET_FPS; d.p.y -= d.v / PUPPET_FPS } else if (--d.wait <= 0) { d.wait = 5 + Math.floor(rnd(n + i) * 26); d.v = 0; const s = wet[Math.floor(rnd(n * 3 + i) * wet.length)]; if (s && g.st !== 'out') { tmp.copy(s.p).multiplyScalar(1.25).setY(s.p.y - .06); head.updateWorldMatrix(true, false); head.localToWorld(tmp); group.worldToLocal(tmp); d.p.copy(tmp) } else d.p.y = -9 } else d.p.y = -9 }) }
+    if (kind === 'banshee') { r.loud = r.act === 'live' || r.scream > 0; if (r.scream > 0) r.scream-- }
+    if (kind === 'nana') { const want = shown; flick += Math.sign(want - flick) * .25; r.ghost0 = r.ghost ?? flick; r.ghost = flick * (flick < 1 && n % 2 ? .35 : 1); if (first) r.ghost0 = r.ghost }
   }
+  // the part of the effects which flows from step to step
+  function flow(k) {
+    if (kind === 'bog') { fx.drops.forEach((d, i) => fx.water.setMatrixAt(i, m4.makeTranslation(d.p.x, d.p.y + (d.fell || 0) * (1 - k), d.p.z))); fx.water.instanceMatrix.needsUpdate = true }
+    if (kind === 'banshee') { const b = r.bubble0 + (r.bubble - r.bubble0) * k; fx.bubble.visible = b > .12; fx.bubble.scale.setScalar(.25 + b * .95); fx.rings.forEach((m, i) => { const q = ((r.n - 1 + k + i * 4) % 12) / 12; m.visible = r.loud; m.position.set(0, SEAT_HEAD - .05, .3 + q * 1.6); m.scale.setScalar(.12 + q * 1.5); m.material.opacity = (1 - q) * .5 }) }
+    if (kind === 'nana') { const o = r.ghost0 + (r.ghost - r.ghost0) * k; group.visible = o > .02; for (const m of ghostMats) m.opacity = .76 * o }
+  }
+  // Dolly never glides: whoever looks at her must see her stand still
+  function show(g, k) { if (kind === 'doll') return hair.show(k); if (k < 1) place(g); write(g, k); flow(k); hair.show(k) }
 
   const api = { kind, group, head, hair, rig: r, layers: { mirror: kind !== 'count' && kind !== 'nana' },
-    // called every frame, moves only when a new step begins
+    // called every frame: a new pose when a new step begins, and the way there in every picture
     update(g, ctx, dt) {
-      api.style = g.style; if (g.hair) hair.set(g.hair, first); const frame = ctx.frame ?? Math.floor(ctx.t * PUPPET_FPS); if (frame === last) return; last = frame; if (first) { r.id = g.id; seed = rnd((+g.id || String(g.id).split('').reduce((a, c) => a + c.charCodeAt(0), 3)) * 1.37) }
+      api.style = g.style; if (g.hair) hair.set(g.hair, first); const frame = ctx.frame ?? Math.floor(ctx.t * PUPPET_FPS), k = clamp(ctx.k ?? 1, 0, 1); if (frame === last) { if (ctx.k != null) { show(g, k); showFloor(group, k) } return } last = frame; r.bubble0 = r.bubble || 0; if (first) { r.id = g.id; seed = rnd((+g.id || String(g.id).split('').reduce((a, c) => a + c.charCodeAt(0), 3)) * 1.37) }
       r.n++; r.act = g.act || 'calm'; r.mood = clamp(g.mood || 0, 0, 1); if (g.st !== r.st) { r.was = r.st; r.st = g.st; r.since = 0; if (g.st === 'out') leave = r.grade ? (r.grade === 'adores' ? 'happy' : r.grade === 'fine' ? 'fine' : 'angry') : g.score >= .6 ? 'happy' : 'angry' } else r.since++
       // the body changes in the third step of sitting down or getting up, hidden by the squash
       const seat = g.st === 'sit' ? !(r.was === 'in' && r.since < 2) : g.st === 'out' ? r.since < 2 : false; if (first || seat !== r.seat) seatNow(seat); if (kind === 'nana') shown = ctx.state?.lights === false || g.show ? 1 : 0; if (first) flick = shown
-      old.copy(pos); if (kind === 'doll') dolly(g, ctx); else place(g); r.speed = first ? 0 : Math.hypot(pos.x - old.x, pos.z - old.z) * PUPPET_FPS; if (r.speed < 12) r.dist += r.speed / PUPPET_FPS
+      old.copy(stood); if (kind === 'doll') dolly(g, ctx); else place(g); stood.copy(pos); r.speed = first ? 0 : Math.hypot(pos.x - old.x, pos.z - old.z) * PUPPET_FPS; if (r.speed < 12) r.dist += r.speed / PUPPET_FPS
       if (kind !== 'doll') pose(g, ctx); write(g); effects(g)
       // the hair feels how the head moved
       group.updateWorldMatrix(true, true); tmp.setFromMatrixPosition(head.matrixWorld); const mv = tmp2.copy(tmp).sub(headWas); headWas.copy(tmp); const ty = ch.hy.x + group.rotation.y, turn = wrap(ty - yawWas); yawWas = ty; if (first || kind === 'doll' || mv.length() > .6) mv.set(0, 0, 0); mv.applyQuaternion(head.getWorldQuaternion(tilt).invert())
-      hair.step(frame, mv, first || kind === 'doll' ? 0 : turn, r.stir); stepFloor(group, frame); first = false },
+      hair.step(frame, mv, first || kind === 'doll' ? 0 : turn, r.stir); stepFloor(group, frame); first = false; show(g, k); showFloor(group, k) },
     // one held pose for the photo, by what the customer thinks of the haircut
     still(grade) { const p = { adores: { lid: -.08, jaw: .62, hp: -.08, hr: .13, hy: .1, bs: 1.03 }, fine: { lid: .3, jaw: .08, hp: 0, hr: -.06, hy: -.12, eyx: .2 }, hates: { lid: .42, jaw: .1, hp: .1, hr: -.1, hy: .14, bs: .97, eyx: -.35 }, strike: { lid: -.35, jaw: 1.2, hp: -.08, hr: .08, hy: 0, bs: 1.05 } }[grade] || {}; for (const c in ch) ch[c].snap(p[c] ?? ch[c].rest); r.eyes = 0; r.n = 20; r.act = 'calm'; if (kind === 'doll') { ch.lid.snap(-.1); ch.hr.snap(.24) } if (kind === 'banshee' && grade !== 'strike') ch.lid.snap(1); if (kind === 'nana') for (const m of ghostMats) m.opacity = .72; write({ left: 60, patience: 100 }); if (kind === 'medusa') hair.step(-2, null, 0, 0); group.updateWorldMatrix(true, true) },
     // the nearest thing the ray meets: a tuft, or the face and the body
@@ -257,17 +265,23 @@ export function makeStylist(look, A) {
   let grip = arms[1]?.getObjectByName('hold'), tool = null, hold = null; const made = !!grip; if (!grip) { grip = new THREE.Group(); if (arms[1]) { const b = new THREE.Box3().setFromObject(arms[1]), p = V((b.min.x + b.max.x) / 2, b.min.y + .05, (b.min.z + b.max.z) / 2); arms[1].worldToLocal(p); grip.position.copy(p); arms[1].add(grip) } }
   // knocked out he is a heap of clay: two steps of squash, then the heap pops up
   const heap = N('lump'), POP = [[1.12, .8], [.95, 1.12], [1.02, .97], [1, 1]]; let gone = 0; if (heap) { heap.visible = false; heap.scale.setScalar(1) }
-  const pos = V(), old = V(), a = V(), b = V(); let last = -1, first = true, n = 0, dist = 0, work = 0, wave = 0, talk = 0, was = null, seed = rnd(look * 7.7 + 1)
+  const pos = V(), old = V(), stood = V(), a = V(), b = V(); let last = -1, first = true, lump = null, lump0 = null, n = 0, dist = 0, work = 0, wave = 0, talk = 0, was = null, seed = rnd(look * 7.7 + 1)
   const dress = t => { tool = t; hold?.removeFromParent(); hold = toolModel(t, A); if (hold) { if (!made) hold.rotation.set(PI / 2, 0, 0); grip.add(hold) } }
   const skirt = look === 0;     // legs which kick up would come out through Rosa's dress
   const TINT = { stone: '#8d918e', shock: '#2e2b30', grab: '#d9d2e6', scream: '#c9d3e2' }
+  // every picture: where he stands right now, and the pose on its way from step to step
+  function show(p, k) {
+      if (lump) { const [w, h, ry, rz] = lump.map((v, i) => lump0 ? lump0[i] + (v - lump0[i]) * k : v); heap.scale.set(w, h, w); heap.rotation.set(0, ry, rz) }
+      pos.set(p.x, 0, p.z); group.position.copy(pos); group.rotation.y = (p.yaw || 0) + PI
+      const x = c => ch[c].see(k), sq = 1 / Math.sqrt(clamp(x('bs'), .5, 1.6)), lay = x('lay'); lean.rotation.set(lay * 1.45 + x('bp'), x('by'), x('br'), 'YXZ'); lean.position.set(0, x('bu') + Math.abs(lay) * .16, -lay * .7); lean.scale.set(sq, x('bs'), sq)
+      J.head(x('hp'), x('hy'), x('hr')); J.body(); J.aL(x('alx'), 0, x('alz')); J.aR(x('arx'), 0, x('arz')); J.lL(x('ll'), 0, 0); J.lR(x('lr'), 0, 0); }
   return { group, head, look,
     update(p, ctx, dt) {
-      const frame = ctx.frame ?? Math.floor(ctx.t * PUPPET_FPS); if (frame === last) return; last = frame; n++; if (p.tool !== tool) dress(p.tool)
-      old.copy(pos); pos.set(p.x, 0, p.z); const v = first ? 0 : Math.hypot(pos.x - old.x, pos.z - old.z) * PUPPET_FPS, run = v > 3.3; dist += v / PUPPET_FPS; group.position.copy(pos); group.rotation.y = (p.yaw || 0) + PI
+      const frame = ctx.frame ?? Math.floor(ctx.t * PUPPET_FPS), see = clamp(ctx.k ?? 1, 0, 1); if (frame === last) { if (ctx.k != null) show(p, see); return } last = frame; n++; if (p.tool !== tool) dress(p.tool)
+      old.copy(stood); pos.set(p.x, 0, p.z); stood.copy(pos); const v = first ? 0 : Math.hypot(pos.x - old.x, pos.z - old.z) * PUPPET_FPS, run = v > 3.3; dist += v / PUPPET_FPS; group.position.copy(pos); group.rotation.y = (p.yaw || 0) + PI
       const t = {}; for (const c in ch) t[c] = ch[c].rest; const down = p.down, k = down ? clamp(down.k || 0, 0, 1) : 0
       if (!!down !== !!was) { gonek.value = down && TINT[down.cause] ? { stone: 1, shock: .82, grab: .5, scream: .5 }[down.cause] : 0; gonec.value.set(TINT[down?.cause] || '#fff'); for (const m of mats.values()) if (!m.map) { m.color.copy(m.userData.c); if (down && TINT[down.cause]) m.color.lerp(new THREE.Color(TINT[down.cause]), down.cause === 'stone' ? .92 : .6) } was = down }
-      if (heap) { gone = down ? first ? 9 : gone + 1 : 0; const on = gone > 2; if (heap.visible && !on) { ch.bs.snap(.55); ch.by.snap(.25) } heap.visible = on; lean.visible = !on; if (on) { const [w, h] = POP[Math.min(gone - 3, 3)], s = n % 2 ? 1 : -1, zap = down.cause === 'shock' && (down.t ?? 9) > 0 && n % 6 < 2 && !k; heap.scale.set(w * (1 - k * .12), h * (1 + k * .4 + (k > 0 ? s * .04 : 0) + (zap ? .1 : 0)), w * (1 - k * .12)); heap.rotation.set(0, zap ? s * .06 : 0, k > 0 ? s * (.03 + k * .05) : 0) } }
+      if (heap) { gone = down ? first ? 9 : gone + 1 : 0; const on = gone > 2; if (heap.visible && !on) { ch.bs.snap(.55); ch.by.snap(.25) } heap.visible = on; lean.visible = !on; if (on) { const [w, h] = POP[Math.min(gone - 3, 3)], s = n % 2 ? 1 : -1, zap = down.cause === 'shock' && (down.t ?? 9) > 0 && n % 6 < 2 && !k; lump0 = lump; lump = [w * (1 - k * .12), h * (1 + k * .4 + (k > 0 ? s * .04 : 0) + (zap ? .1 : 0)), zap ? s * .06 : 0, k > 0 ? s * (.03 + k * .05) : 0] } else lump = null }
       if (down && heap) { t.bs = .45; t.hp = .5; t.ll = -.2; t.lr = .2 }
       else if (down) { // a clay lump on the floor. It wobbles up while a friend helps
         const s = n % 2 ? 1 : -1; t.lay = 1 - k * .45; t.bs = .8 + k * .15; t.alx = -2.7; t.arx = -2.2; t.alz = .7; t.arz = -.8; t.ll = -.25; t.lr = .3; t.hr = .35; t.hy = .5; if (k > 0) { t.br = s * .06; t.hr = s * .15 } if (down.cause === 'shock' && (down.t ?? 9) > 0 && n % 6 < 2 && !k) { t.ll = -.6; t.alx = -2.2 }
@@ -281,8 +295,7 @@ export function makeStylist(look, A) {
         if (talk > 0 || p.talk) { t.hp += n % 2 ? -.06 : .05; t.hr = n % 4 < 2 ? .05 : -.04; talk = Math.max(0, talk - 1) }
       }
       if (n % 2 === 0) t.hr += (rnd(n + seed * 40) - .5) * .02; for (const c in ch) { ch[c].to = t[c]; first ? ch[c].snap() : ch[c].step() }
-      const x = c => ch[c].x, sq = 1 / Math.sqrt(clamp(x('bs'), .5, 1.6)), lay = x('lay'); lean.rotation.set(lay * 1.45 + x('bp'), x('by'), x('br'), 'YXZ'); lean.position.set(0, x('bu') + Math.abs(lay) * .16, -lay * .7); lean.scale.set(sq, x('bs'), sq)
-      J.head(x('hp'), x('hy'), x('hr')); J.body(); J.aL(x('alx'), 0, x('alz')); J.aR(x('arx'), 0, x('arz')); J.lL(x('ll'), 0, 0); J.lR(x('lr'), 0, 0); first = false },
+      first = false; show(p, see) },
     // the others see him work, point and shout
     burst(ev) { if (['cut', 'color', 'puff', 'grow', 'slipoff'].includes(ev.e)) work = 5; else if (ev.e === 'ping') wave = 9; else if (ev.e === 'say') { talk = 14; wave = 6 } },
     hit(ray) { if (!group.visible) return null; const lies = Math.abs(ch.lay.x) > .5; if (heap?.visible) { const y = group.rotation.y; a.set(pos.x - Math.cos(y) * .25, .25, pos.z + Math.sin(y) * .25); b.set(pos.x + Math.cos(y) * .25, .25, pos.z - Math.sin(y) * .25); const d = rayRod(ray.ray.origin, ray.ray.direction, a, b, .36); return d < Infinity ? { friend: true, dist: d } : null } if (lies) { const y = group.rotation.y; a.set(pos.x - Math.sin(y) * .7, .2, pos.z - Math.cos(y) * .7); b.set(pos.x + Math.sin(y) * .8, .2, pos.z + Math.cos(y) * .8) } else { a.set(pos.x, .25, pos.z); b.set(pos.x, 1.5, pos.z) } const d = rayRod(ray.ray.origin, ray.ray.direction, a, b, lies ? .34 : .27); return d < Infinity ? { friend: true, dist: d } : null },

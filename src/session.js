@@ -57,7 +57,7 @@ export function makeSession(h = {}) {
   function tellMe() { const m = { ...mine, mic: voice.on }; if (role === 'host' || role === 'solo') { dress(seat(id), m); changed() } else if (role === 'guest' && up) net?.send(up, { k: 'me', ...m }) }
   const boss = what => role === 'host' || role === 'solo' ? null : tell(role ? `Only the host can ${what}.` : 'No room is open.')
   function setNight(n) { const b = boss('pick the night'); if (b) return b; info.night = nightOf(n); changed(); return { ok: true } }
-  function setLevel(l) { if (!levelOk(l)) return no('Unknown difficulty.'); if (role === 'guest') { net?.send(up, { k: 'lv', l }); return { ok: true } } if (!role) return no('No room is open.'); info.level = l; changed(); return { ok: true } }
+  function setLevel(l) { const b = boss('pick the difficulty'); if (b) return b; if (!levelOk(l)) return no('Unknown difficulty.'); info.level = l; changed(); return { ok: true } }
   function setSave(o = {}) {     // the progress of the host. It is his salon, guests see it and do not change it
     if (num(o.tips)) info.tips = Math.max(0, Math.round(o.tips)); if (Array.isArray(o.upgrades)) info.upgrades = UPGRADES.map(u => u.id).filter(u => o.upgrades.includes(u)); if (num(o.open)) { info.open = o.open; if ((info.night === 'overtime' ? NIGHTS.length : info.night) > o.open) info.night = nightOf(o.open) } if (o.stars && typeof o.stars === 'object') info.stars = { ...o.stars }; if (role === 'host' || role === 'solo') changed()
   }
@@ -104,7 +104,7 @@ export function makeSession(h = {}) {
   function hear(line, m) {
     const s = byLine(line); if (!s) { if (m.k === 'hi') hello(line, m); return } s.heard = clock()
     if (m.k === 'p') return pose(s, m); if (m.k === 'a') return wish(s, m); if (m.k === 'pi') { s.ping = num(m.r) ? clamp(Math.round(m.r), 0, 9999) : 0; net.send(line, { k: 'po', t: m.t }, true) }
-    else if (m.k === 'hi') { if (clock() - s.greeted > 700) greet(s) } else if (m.k === 'me') { dress(s, m); changed() } else if (m.k === 'lv') { if (levelOk(m.l) && phase !== 'night') { info.level = m.l; changed() } }
+    else if (m.k === 'hi') { if (clock() - s.greeted > 700) greet(s) } else if (m.k === 'me') { dress(s, m); changed() }
     else if (m.k === 'f') { if (m.m === match) s.ack = 0 } else if (m.k === 'v') { if (m.to === id) voice.signal(s.id, m.d); else if (seat(m.to) && JSON.stringify(m.d || 0).length < 20000) toPerson(m.to, { k: 'v', from: s.id, d: m.d }) } else if (m.k === 'by') goodbye(s, m.r === 'leave')
   }
   const refuse = (line, why, code) => { net.send(line, { k: 'no', why, code }); const n = net; setTimeout(() => n.kick(line), 400) }

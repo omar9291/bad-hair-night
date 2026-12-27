@@ -41,7 +41,7 @@ export function makeVoice(h) {
     if (ctx) return ctx; const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return null
     ctx = new C({ latencyHint: 'interactive' }); out = ctx.createGain(); out.gain.value = wave; const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .15; out.connect(lim).connect(ctx.destination)
     // a page may only make sound after a click or key
-    const wake = () => { if (ctx.state === 'running') { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true) } else ctx.resume().catch(() => { }) }; addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true); wake(); return ctx
+    const wake = () => { if (ctx.state === 'running') { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true) } else ctx.resume().catch(() => { }) }; addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true); addEventListener('touchend', wake, true); wake(); return ctx
   }
 
   // ---------- my microphone ----------

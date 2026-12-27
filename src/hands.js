@@ -1,4 +1,4 @@
-// My own two hands with the tool in view. The body sways smoothly with the steps, every action of the hands runs in stop-motion steps.
+// My own two hands with the tool in view. The actions are poses in PUPPET_FPS steps, every picture in between is drawn.
 import * as THREE from 'three'
 import { COLORS, PUPPET_FPS } from './data.js'
 import { solid, rnd } from './hair.js'
@@ -62,8 +62,8 @@ export function makeHands(camera, A) {
     if (a) { qa = a.quaternion.clone(); qb = b?.quaternion.clone(); model.updateMatrixWorld(true); const w = new THREE.Box3().setFromObject(a).union(new THREE.Box3().setFromObject(b || a)); model.position.set(0, 0, -w.max.z * .8) } grip.add(model)
     const tank = model.getObjectByName('dye_tank'); if (t === 'dye') (tank || model).traverse(o => { if (!o.isMesh || !(tank || /tint/i.test(o.material.name))) return; if (tank && !/tint/i.test(o.material.name) && o !== tank) return; o.material = o.material.clone(); o.material.color.copy(col()); o.material.emissive.copy(col()); tint.push(o.material) }) }
   // ---- drops, spray and warm air: one set of small balls ----
-  const N = 60, bits = Array.from({ length: N }, () => ({ life: 0 })), spray = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: .35, transparent: true, opacity: .9 }), N), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V(), C = new THREE.Color(); spray.frustumCulled = false; group.add(spray); own.push(spray.geometry, spray.material); for (let i = 0; i < N; i++) spray.setColorAt(i, C.set('#fff'))
-  const shoot = (count, o) => { for (const p of bits) { if (count <= 0) return; if (p.life > 0) continue; Object.assign(p, o(count--)) } }
+  const N = 60, bits = Array.from({ length: N }, () => ({ life: 0 })), spray = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: .35, transparent: true, opacity: .9 }), N), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V(), S2 = V(), C = new THREE.Color(); spray.frustumCulled = false; group.add(spray); own.push(spray.geometry, spray.material); for (let i = 0; i < N; i++) spray.setColorAt(i, C.set('#fff'))
+  const shoot = (count, o) => { for (const p of bits) { if (count <= 0) return; if (p.life > 0) continue; p.long = 0; p.moved = false; Object.assign(p, o(count--)) } }
   const MUZZLE = { tonic: [0, .115, 0], dye: [0, .035, -.13], dryer: [0, .055, -.13] }, muzzle = t => { const o = A?.tools?.getObjectByName('muzzle_' + t); return (o ? o.position.clone() : V(...MUZZLE[t])).applyQuaternion(grip.quaternion).multiplyScalar(SIZE).add(right.position) }
   function puffs() {
     const k = move && MOVES[move][f]; if (!k) return; const aim = V(0, .0, -1.15)
@@ -72,29 +72,34 @@ export function makeHands(camera, A) {
     if (move === 'tonic' && k[6] === 1) { const m = muzzle('tonic'), T = .42; shoot(4, i => { const e = V((rnd(n + i * 3) - .5) * .16, -.02 - rnd(n * 2 + i) * .1, -1.1 + i * .06); return { p: m.clone(), v: e.sub(m).divideScalar(T).add(V(0, 2.4 * T / 2, 0)), life: 5, max: 5, r: .0065 + rnd(i + n) * .006, g: 2.4, c: C.set('#8ff0d8').clone(), grow: 1.06 } }) }
   }
   function step() {
-    n++; if (swap >= 0) { swap++; if (swap === 2) { wear(next); move = null } if (swap > 5) swap = -1 }
+    was = pose(); n++; if (swap >= 0) { swap++; if (swap === 3) { wear(next); move = null } if (swap > 5) swap = -1 }
     if (move && ++f >= MOVES[move].length) move = null; puffs()
     idle = move && LEFT[move] ? 0 : idle + 1; help = idle <= STAY ? Math.min(help + 1, 3) : Math.max(help - 1, 0)
-    bits.forEach((p, i) => { if (p.life > 0) { p.v.y -= (p.g || 0) / PUPPET_FPS; p.p.addScaledVector(p.v, 1 / PUPPET_FPS); p.life--; p.r *= p.grow || 1 } const on = p.life > 0; Q.identity(); if (on && p.long) Q.setFromUnitVectors(S.set(0, 0, 1), p.v.clone().normalize()); M.compose(on ? p.p : S.set(0, 0, 9), Q, on ? V(p.r, p.r, p.r * (p.long || 1)) : S.set(.0001, .0001, .0001)); spray.setMatrixAt(i, M); if (on) spray.setColorAt(i, p.c) }); spray.instanceMatrix.needsUpdate = spray.instanceColor.needsUpdate = true; spray.visible = bits.some(p => p.life > 0)
+    bits.forEach((p, i) => { if (p.life > 0) { p.v.y -= (p.g || 0) / PUPPET_FPS; p.p.addScaledVector(p.v, 1 / PUPPET_FPS); p.life--; p.r *= p.grow || 1; p.moved = true } }) }
+  // k: how far between the last step and this one
+  function drops(k) {
+    bits.forEach((p, i) => { const on = p.life > 0; Q.identity(); if (on && p.long) Q.setFromUnitVectors(S.set(0, 0, 1), p.v.clone().normalize()); M.compose(on ? S2.copy(p.p).addScaledVector(p.v, p.moved ? (k - 1) / PUPPET_FPS : 0) : S.set(0, 0, 9), Q, on ? V(p.r, p.r, p.r * (p.long || 1)) : S.set(.0001, .0001, .0001)); spray.setMatrixAt(i, M); if (on) spray.setColorAt(i, p.c) }); spray.instanceMatrix.needsUpdate = spray.instanceColor.needsUpdate = true; spray.visible = bits.some(p => p.life > 0)
   }
   // hands dive out of the picture, come back with the new tool and shoot a little over
   const DIP = [0, -.14, -.24, -.06, .016, 0]
   // hand, sleeve and tool turn as one piece. A pour twists the forearm around itself, so the bottle tips to the left
   const qm = new THREE.Quaternion(), E = new THREE.Euler(), armR = new THREE.Quaternion().setFromEuler(new THREE.Euler(...ARM.R)), along = V(0, 0, 1).applyQuaternion(armR)
-  function lay(o) {
-    const R = REST[tool] || REST.empty, k = move ? MOVES[move][Math.min(f, MOVES[move].length - 1)] : [0, 0, 0, 0, 0, 0, tool === 'scissors' ? OPEN : 0], l = move && LEFT[move]?.[Math.min(f, LEFT[move].length - 1)] || [-.01, -.008, 0], up = RISE[help], d = swap >= 0 ? DIP[Math.min(swap, 5)] : 0
+  const pose = () => ({ k: move ? MOVES[move][Math.min(f, MOVES[move].length - 1)] : [0, 0, 0, 0, 0, 0, tool === 'scissors' ? OPEN : 0], l: move && LEFT[move]?.[Math.min(f, LEFT[move].length - 1)] || [-.01, -.008, 0], up: RISE[help], d: swap >= 0 ? DIP[Math.min(swap, 5)] : 0 })
+  let was = null
+  function lay(o, t = 1) {
+    const R = REST[tool] || REST.empty, to = pose(), from = was || to, mid = (a = 0, b = 0) => a + (b - a) * t, k = Array.from({ length: 8 }, (_, i) => mid(from.k[i], to.k[i])), l = to.l.map((v, i) => mid(from.l[i], v)), up = mid(from.up, to.up), d = mid(from.d, to.d)
     const s = Math.sin(ph), c = Math.abs(Math.cos(ph)), br = Math.sin(time * 1.7) * .0025, run = o?.running ? 1.7 : 1, low = -sink * .34
     right.position.set(R[0] + k[0] + s * .011 * amp * run, R[1] + k[1] + d + low + br - c * .013 * amp * run, R[2] - k[2]); qm.setFromEuler(E.set(-k[3] + d * 1.4, k[4] + s * .02 * amp, k[5] - s * .035 * amp * run)); if (k[7]) qm.multiply(Q.setFromAxisAngle(along, k[7])); grip.quaternion.setFromEuler(E.set(R[3], R[4], R[5])).premultiply(qm); hr.quaternion.copy(qm).multiply(armR)
-    left.visible = help > 0; left.position.set(AWAY[0] + (HELP[0] - AWAY[0]) * up + l[0] + s * .012 * amp * run, AWAY[1] + (HELP[1] - AWAY[1]) * up + l[1] + low * .9 + br * .8 - (1 - c) * .013 * amp * run, AWAY[2] + (HELP[2] - AWAY[2]) * up - l[2])
+    left.visible = up > 0; left.position.set(AWAY[0] + (HELP[0] - AWAY[0]) * up + l[0] + s * .012 * amp * run, AWAY[1] + (HELP[1] - AWAY[1]) * up + l[1] + low * .9 + br * .8 - (1 - c) * .013 * amp * run, AWAY[2] + (HELP[2] - AWAY[2]) * up - l[2])
     if (tool === 'scissors') blade = k[6]; if (a) { a.quaternion.copy(qa).premultiply(Q.setFromAxisAngle(axis, blade * .5)); b?.quaternion.copy(qb).premultiply(Q.setFromAxisAngle(axis, -blade * .5)) }
     if (model && tool === 'tonic') { const q = 1 - .16 * k[6]; model.scale.set(q, 1 + .1 * k[6], q) }
   }
   const axis = V(0, 1, 0)
   const api = { group, right, left,
-    set(t, d) { if (d != null && d !== dye) { dye = d; for (const m of tint) { m.color.copy(col()); m.emissive.copy(col()) } if (tool === 'dye' && t === 'dye') { move = 'no'; f = 0 } } t = t || null; const now = swap >= 0 && swap < 2 ? next : tool; if (first) { first = false; wear(t); return } if (t !== now) { next = t; swap = 0 } },
-    use(t, ok = true) { if (swap >= 0 && swap < 2) { wear(next); swap = -1 } t = t === undefined ? tool : t; move = ok === false ? (t === 'scissors' ? 'jam' : 'no') : MOVES[t] ? t : 'empty'; f = 0; lay(); right.updateMatrix(); puffs() },
+    set(t, d) { if (d != null && d !== dye) { dye = d; for (const m of tint) { m.color.copy(col()); m.emissive.copy(col()) } if (tool === 'dye' && t === 'dye') { move = 'no'; f = 0 } } t = t || null; const now = swap >= 0 && swap < 3 ? next : tool; if (first) { first = false; wear(t); return } if (t !== now) { next = t; swap = 0 } },
+    use(t, ok = true) { if (swap >= 0 && swap < 3) { wear(next); swap = -1 } t = t === undefined ? tool : t; move = ok === false ? (t === 'scissors' ? 'jam' : 'no') : MOVES[t] ? t : 'empty'; f = 0; was = null; lay(); right.updateMatrix(); puffs() },
     frame(dt, o = {}) { dt = Math.min(dt, .1); for (const m of [...lit.values(), ...tint]) m.emissiveIntensity = FILL * (o.lamp ?? 1); time += dt; acc += dt; while (acc >= 1 / PUPPET_FPS) { acc -= 1 / PUPPET_FPS; step() }
-      amp += ((o.moving ? 1 : 0) - amp) * Math.min(1, dt * 9); ph += dt * (o.running ? 11.5 : 8) * (o.moving ? 1 : 0); sink += ((o.down ? 1 : o.read ? .6 : 0) - sink) * Math.min(1, dt * (o.down ? 9 : 5)); group.visible = sink < .97; lay(o) },
+      amp += ((o.moving ? 1 : 0) - amp) * Math.min(1, dt * 9); ph += dt * (o.running ? 11.5 : 8) * (o.moving ? 1 : 0); sink += ((o.down ? 1 : o.read ? .6 : 0) - sink) * Math.min(1, dt * (o.down ? 9 : 5)); group.visible = sink < .97; const k = Math.min(1, acc * PUPPET_FPS); lay(o, k); drops(k) },
     dispose() { for (const x of [...own, ...tint, ...lit.values()]) x.dispose(); group.removeFromParent() } }
   group.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false } }); return api
 }

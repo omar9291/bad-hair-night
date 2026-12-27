@@ -1,4 +1,4 @@
-// Hair of every head: 18 tufts as instances, one draw call per tuft shape. All motion in stop-motion steps.
+// Hair of every head: 18 tufts as instances, one draw call per tuft shape. Moves in PUPPET_FPS steps, show(k) draws the way from the last step to the new one.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SLOTS, COLORS, MONSTERS, PUPPET_FPS } from './data.js'
@@ -106,26 +106,29 @@ const rootOf = o => { while (o.parent) o = o.parent; return o }
 export function floorOf(root) {
   let f = floors.get(root); if (f) return f
   const list = [], sets = new Map(), beat = { value: 0 }, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V(); let last = -1, count = 0
-  const draw = () => { for (const s of sets.values()) s.count = 0
-    for (const c of list) { const s = sets.get(c.kind), k = c.gone ? .5 : 1; s.push(M.compose(c.p, c.q, S.set(c.r * k, c.h * k * (c.flat ?? 1), c.r * k)), c.a, c.b, [1, c.wet, 0, c.seed], c.bx || 0, 0, 1 / c.len, c.wave || 0) }
+  const P3 = V(), Q3 = new THREE.Quaternion(); let seen = 1, moving = false
+  const draw = (t = 1) => { seen = t; for (const s of sets.values()) s.count = 0
+    for (const c of list) { const s = sets.get(c.kind), k = c.gone ? .5 : 1; s.push(M.compose(c.p0 ? P3.lerpVectors(c.p0, c.p, t) : c.p, c.q0 ? Q3.slerpQuaternions(c.q0, c.q, t) : c.q, S.set(c.r * k, c.h * k * (c.flat ?? 1), c.r * k)), c.a, c.b, [1, c.wet, 0, c.seed], c.bx || 0, 0, 1 / c.len, c.wave || 0) }
     for (const s of sets.values()) s.done() }
   f = { list, get size() { return list.filter(c => !c.crumb && !c.gone).length },
     add(kind, A, o) { if (!sets.has(kind)) { const p = pieces(kind, A), m = batch(p.geo[1], hairMaterial(p.mat, beat), MAX + 60); m.name = 'clippings'; root.add(m); sets.set(kind, m) }
       const seed = rnd(++count * 3.7); list.push({ kind, seed, age: 0, wave: 0, spin: V(rnd(count) - .5, rnd(count + 9) - .5, rnd(count + 5) - .5).normalize(), turn: 1.1 + seed * .9, ...o })
-      const whole = list.filter(c => !c.crumb && !c.gone); for (let i = 0; i < whole.length - MAX; i++) whole[i].gone = 1; draw() },
-    step(frame) { if (frame === last) return; last = frame; if (!list.some(c => !c.still || c.gone)) return; beat.value += 1.1
-      for (let i = list.length; i--;) { const c = list[i]; c.age++
+      const whole = list.filter(c => !c.crumb && !c.gone); for (let i = 0; i < whole.length - MAX; i++) whole[i].gone = 1; draw(seen) },
+    step(frame) { if (frame === last) return; last = frame; for (const c of list) c.p0 = c.q0 = null; moving = list.some(c => !c.still || c.gone); if (!moving) { if (seen < 1) draw(); return } beat.value += 1.1
+      for (let i = list.length; i--;) { const c = list[i]; c.age++; c.p0 = c.p.clone(); c.q0 = c.q.clone()
         if (c.gone && c.gone++ > 2) { list.splice(i, 1); continue }
         if (c.still || c.age < 2) continue                       // held for one step: the gap of the cut is seen
         if (c.lies) { c.flat = 1; if (c.kind === 'medusa' && c.lies < 11) { c.wave = c.lies % 2 ? .34 : -.3; c.bx = c.lies % 4 < 2 ? .7 : -.7; c.q.premultiply(Q.setFromAxisAngle(UP, c.lies % 2 ? .35 : -.22)); c.lies++ } else { c.wave = 0; c.bx = .35; c.still = true; if (c.crumb) c.gone = 1 } continue }
         c.v.y -= 10.5 * STEP; c.p.addScaledVector(c.v, STEP); c.q.premultiply(Q.setFromAxisAngle(c.spin, c.turn))
         if (c.p.y < .03) { c.p.y = .028 + c.seed * .012; if (c.v.y < -1.6 && !c.hop) { c.hop = 1; c.v.set(c.v.x * .45, -c.v.y * .3, c.v.z * .45); c.turn *= .6; c.flat = .7 } else { c.lies = 1; c.flat = .8; c.q.setFromEuler(new THREE.Euler(Math.PI / 2 - .06, 0, c.seed * 6.28)); c.q.premultiply(Q.setFromAxisAngle(UP, c.seed * 40)) } } }
       draw() },
+    show(k) { if (moving && k !== seen) draw(k) },
     sweep() { list.length = 0; draw() },
     dispose() { for (const s of sets.values()) { s.removeFromParent(); s.geometry.dispose(); s.material.dispose() } floors.delete(root) } }
   floors.set(root, f); return f
 }
 export const stepFloor = (o, frame) => floors.get(rootOf(o))?.step(frame)
+export const showFloor = (o, k) => floors.get(rootOf(o))?.show(k)
 export const sweep = scene => floors.get(scene)?.sweep()         // clean floor for a new night
 
 // ---------- one head ----------
@@ -150,36 +153,39 @@ export function makeHair(kind, A, head, { ghost = false } = {}) {
   const size = slots.reduce((s, o) => s + o.p.length(), 0) / 18, scale = size / HEAD_R
   // a ring on the skin marks a bald spot. Only shown while the crosshair is on it, so nothing can be in front
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.034 * scale, .0055 * scale, 6, 18).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: .95, depthTest: false })); ring.visible = false; ring.renderOrder = 4; ring.castShadow = false; head.add(ring)
-  let marked = -1, last = -1, sway = V(), spin = 0, wild = 0, dirty = true
+  let marked = -1, last = -1, sway = V(), spin = 0, wild = 0, dirty = true, seen = 1, flows = false, spin0 = 0, wild0 = 0, beat0 = 0, beat1 = 0; const sway0 = V(), swing = V()
 
   const show = o => o.puff && o.len ? 4 : up(o) ? 5 : o.len, up = o => kind !== 'death' && upright(o.i, o.len, o.puff, slots[4].len), turn = o => up(o) ? o.q3 : o.q, tall = o => !o.len ? 0 : o.puff ? P.puffLen * PL[o.len] : up(o) ? P.upLen : P.len[o.len]
   const play = (o, key) => { o.key = key; o.f = 0; dirty = true }
-  function draw() {
-    dirty = false; for (const m of all) m.count = 0
-    slots.forEach((o, i) => { const n = show(o); if (!n) return; const m = sets[n], k = o.key ? o.key[Math.min(o.f, o.key.length - 1)] : [1, 1], big = n === 4 ? PL[o.len] : 1, L = n === 4 ? P.puffLen : n === 5 ? P.upLen : P.len[o.len]
+  const mid = (a, b, t) => a + (b - a) * t
+  function draw(t = 1) {
+    dirty = false; seen = t; for (const m of all) m.count = 0; const spinK = mid(spin0, spin, t), wildK = mid(wild0, wild, t); swing.lerpVectors(sway0, sway, t); beat.value = mid(beat0, beat1, t)
+    slots.forEach((o, i) => { const n = show(o); if (!n) return; const m = sets[n], kb = o.key ? o.key[Math.min(o.f, o.key.length - 1)] : [1, 1], ka = o.key && o.f ? o.key[Math.min(o.f, o.key.length) - 1] : kb, k = [mid(ka[0], kb[0], t), mid(ka[1], kb[1], t)], wet = mid(o.wet0 ?? o.wetK, o.wetK, t), big = n === 4 ? PL[o.len] : 1, L = n === 4 ? P.puffLen : n === 5 ? P.upLen : P.len[o.len]
       // hair stays behind when the head turns, and hangs when it is wet
-      W.set(sway.x + spin * o.p.z / size, sway.y, sway.z - spin * o.p.x / size).applyQuaternion(o.back); const w = o.wetK * (n === 4 ? .35 : 1), loose = (.5 + .5 * o.len / 3) * (n === 4 ? .4 : 1), jit = wild ? (rnd(i * 7 + last * 3) - .5) * wild : 0
+      W.set(swing.x + spinK * o.p.z / size, swing.y, swing.z - spinK * o.p.x / size).applyQuaternion(o.back); const w = wet * (n === 4 ? .35 : 1), loose = (.5 + .5 * o.len / 3) * (n === 4 ? .4 : 1), jit = wildK ? mid(rnd(i * 7 + last * 3 - 3) - .5, rnd(i * 7 + last * 3) - .5, t) * wildK : 0
       const f = up(o) ? -1 : 1, droop = o.steep * w * (n < 4 ? P.limp[n] : 1), bx = (o.hang.x * droop + W.x * loose) * f + jit, bz = (o.hang.z * droop + W.z * loose) * f - jit
       M.compose(o.p, turn(o), S.set(k[1] * big * (1 - .22 * w), k[0] * big * (1 + .12 * w), k[1] * big * (1 - .22 * w)))
-      m.push(M, o.a, o.b, [o.dye, o.wetK, marked === i ? (last % 6 < 3 ? 1 : .7) : 0, o.seed], bx, bz, 1 / L, snakes && n !== 4 ? (.1 + wild * .16) * (1 - .6 * w) : 0) })
+      m.push(M, o.a, o.b, [mid(o.dye0 ?? o.dye, o.dye, t), wet, marked === i ? (last % 6 < 3 ? 1 : .7) : 0, o.seed], bx, bz, 1 / L, snakes && n !== 4 ? (.1 + wildK * .16) * (1 - .6 * w) : 0) })
     for (const m of all) m.done(); for (const [d, m] of veil) { d.count = m.count; d.visible = m.visible }
     const o = slots[marked]; ring.visible = !!o && !o.len; if (ring.visible) { ring.position.copy(o.p).addScaledVector(o.dir, .006); ring.quaternion.copy(o.q); ring.scale.setScalar(last % 6 < 3 ? 1.08 : .94) }
   }
   const api = { slots, size, scale, pieces: P, mat,
     set(hair, instant) { if (!hair) return
       hair.forEach((h, i) => { const o = slots[i], [len, col, puff, wet] = h; if (!o) return
-        if (instant) { Object.assign(o, { len, col, puff, wet, wetK: wet ? 1 : 0, dye: 1, key: null }); o.b.copy(color(kind, col)); o.a.copy(o.b); dirty = true; return }
+        if (instant) { Object.assign(o, { len, col, puff, wet, wetK: wet ? 1 : 0, wet0: wet ? 1 : 0, dye: 1, dye0: 1, key: null }); o.b.copy(color(kind, col)); o.a.copy(o.b); dirty = true; return }
         if (i === 4 && !len !== !o.len) for (const e of [slots[3], slots[5]]) if (e.len === 3 && !e.puff) play(e, WOB)
         if (len < o.len) { api.drop(i, o.len, len); o.len = len; o.puff = puff; play(o, CUT) } else if (len > o.len) { o.len = len; o.puff = puff; play(o, GROW) }
         if (!!puff !== !!o.puff) { o.puff = puff; if (o.len) play(o, puff ? PUFF : SAG) }
-        if (col !== o.col) { o.col = col; o.a.copy(o.b); o.b.copy(color(kind, col)); o.dye = o.len ? 0 : 1; if (o.len && !o.key) play(o, WOB) }
-        if (wet !== o.wet) { o.wet = wet; dirty = true } }); if (dirty) draw() },
+        if (col !== o.col) { o.col = col; o.a.copy(o.b); o.b.copy(color(kind, col)); o.dye = o.dye0 = o.len ? 0 : 1; if (o.len && !o.key) play(o, WOB) }
+        if (wet !== o.wet) { o.wet = wet; dirty = true } }); if (dirty) draw(seen) },
     // one stop-motion step. motion = how far the head moved in this step (head space), turn = how far it turned to its left, stir = extra shaking 0..1
-    step(frame, motion, turn = 0, stir = 0) { if (frame === last) return; last = frame; beat.value += snakes ? .55 + stir * .7 : .4; wild = stir
-      if (motion) sway.lerp(T.copy(motion).multiplyScalar(-9).clampLength(0, .75), .8); spin += (Math.max(-.8, Math.min(.8, -1.5 * turn)) - spin) * .8; let busy = snakes || stir || sway.lengthSq() > 1e-5 || Math.abs(spin) > .004 || marked >= 0
-      for (const o of slots) { if (o.key && ++o.f >= o.key.length) o.key = null; if (o.dye < 1) o.dye = Math.min(1, o.dye + .25); const w = o.wet ? 1 : 0; if (o.wetK !== w) o.wetK += Math.sign(w - o.wetK) * .5; if (o.key || o.dye < 1 || o.wetK !== w) busy = true; else if (o.busy) dirty = true; o.busy = !!(o.key || o.dye < 1 || o.wetK !== w) }
-      if (busy || dirty) draw() },
-    mark(s) { if (s === marked) return; marked = s ?? -1; draw() }, get marked() { return marked },
+    step(frame, motion, turn = 0, stir = 0) { if (frame === last) return; last = frame; beat0 = beat1; beat1 += snakes ? .55 + stir * .7 : .4; wild0 = wild; wild = stir; sway0.copy(sway); spin0 = spin; for (const o of slots) { o.dye0 = o.dye; o.wet0 = o.wetK }
+      if (motion) sway.lerp(T.copy(motion).multiplyScalar(-9).clampLength(0, .75), .8); spin += (Math.max(-.8, Math.min(.8, -1.5 * turn)) - spin) * .8; let busy = snakes || stir || wild0 || sway.lengthSq() > 1e-5 || Math.abs(spin) > .004 || marked >= 0
+      for (const o of slots) { if (o.key && ++o.f >= o.key.length) o.key = null; if (o.dye < 1) o.dye = Math.min(1, o.dye + .25); const w = o.wet ? 1 : 0; if (o.wetK !== w) o.wetK += Math.sign(w - o.wetK) * .5; if (o.key || o.dye0 < 1 || o.wet0 !== w) busy = true; else if (o.busy) dirty = true; o.busy = !!(o.key || o.dye < 1 || o.wetK !== w) }
+      const settle = flows && !busy; flows = busy; if (busy || dirty || settle) draw() },
+    // every picture between two steps
+    show(k) { if (flows && k !== seen) draw(k) },
+    mark(s) { if (s === marked) return; marked = s ?? -1; draw(seen) }, get marked() { return marked },
     // the cut piece: gets the cut off length, starts where the blades closed
     drop(i, from, to) { const o = slots[i], root = rootOf(head), f = floorOf(root), n = Math.max(1, from - to); head.updateWorldMatrix(true, false)
       const at = (o.puff || !to ? V(0, tall({ len: to, puff: 1 }) + .02 * scale, 0) : P.line[to][1].clone()).applyQuaternion(o.q).add(o.p).applyMatrix4(head.matrixWorld), q = new THREE.Quaternion().setFromRotationMatrix(head.matrixWorld).multiply(o.q), d = o.dir.clone().transformDirection(head.matrixWorld)
