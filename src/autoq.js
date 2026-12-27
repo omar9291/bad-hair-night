@@ -13,7 +13,7 @@ export function makeAuto(start = 0, steps = STEPS, density = () => globalThis.de
     if (a.off || dt > .25) return false
     since += dt; if (wait > 0) { wait -= dt; return false }
     sum += dt; n++; if (dt > 1 / 54) { slow += dt; fast = Math.max(0, fast - dt * 8) } else { slow = Math.max(0, slow - dt * .35); fast += dt }
-    if (slow > 1.8) {
+    if (slow > (a.up && since < 14 ? .6 : 1.8)) {      // a bigger size on trial has to prove itself at once
       const avg = sum / n, i = next(1); if (a.up && since < 14) a.best = i < 0 ? a.i : i; a.up = false; if (!base) base = avg      // the bigger size was too much: never try it again
       if (i < 0) { if (avg > base * .92) { a.off = true; return set(start) } slow = sum = n = 0; return false }
       return set(i) }
