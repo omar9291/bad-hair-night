@@ -181,6 +181,7 @@ export function makeGuest(kind, A) {
     // sitting down and getting up: down, swap, bounce
     const s = r.since, happy = leave === 'happy', angry = leave === 'angry'
     if (g.st === 'sit' && r.was === 'in' && s < 6) { t.bs = [.82, .74, 1.12, .9, 1.04, 1][s]; t.bu += [0, 0, .05, 0, 0, 0][s]; t.jaw = s < 4 ? .3 : 0 }
+    if (r.say && g.st === 'sit' && n < r.say) { const f = n - r.say + 60; if (f > 7 && m < .35) { t.jaw = Math.max(t.jaw, [.1, .5, .22, .68, .06, .42, .3][f % 7] * (kind === 'banshee' ? .35 : 1)); if (kind !== 'medusa' && kind !== 'banshee') t.hp += f % 4 < 2 ? -.05 : .03 } }
     if (g.st === 'out') { if (happy) { t.lid = .5; t.hp -= .1; t.jaw = .35; if (s > 3 && s < 16) { const h = (s - 4) % 6; t.bu += [0, .07, .12, .06, 0, 0][h]; t.bs = [.86, 1.1, 1.05, 1, .84, .95][h]; t.alx = t.arx = h < 4 ? -2.6 : -1; t.alz = .35; t.arz = -.35 } } if (angry) { t.lid = -.25; t.hp += .16; t.bp += .14; t.jaw = n % 4 < 2 ? .7 : .2; if (s > 3 && s < 14) { t.alx = n % 2 ? -2.5 : -1.6; t.arx = n % 2 ? -1.6 : -2.5; t.bs = n % 2 ? 1.07 : .92; t.hr = n % 2 ? .12 : -.12 } } if (s < 4) t.bs = [.84, .78, 1.12, .96][s] }
     // walking: they waddle, one lift per foot
     if (kind === 'death' && walk) { t.alx = Math.max(t.alx, -.22); t.alz = clamp(t.alz, -.1, .1) }
@@ -237,7 +238,7 @@ export function makeGuest(kind, A) {
       if (ev.e === 'cut') { const st = styleOf(api.style), len = ev.len ?? 0; if (kind === 'death') { if (ev.slot != null && ev.s !== ev.slot) re('bad', 14) } else if (kind !== 'banshee' && kind !== 'doll') st && len < st.len[ev.s] ? re('bad', 11) : st && len === st.len[ev.s] ? re('good', 9) : re('tickle', 3, .6) }
       else if (ev.e === 'puff' || ev.e === 'color' || ev.e === 'grow') { if (kind !== 'doll') re('tickle', 4) } else if (ev.e === 'slipoff') re('tickle', 4, 1.4)
       else if (ev.e === 'finish') r.grade = ev.grade || GRADES.find(q => (ev.score ?? 0) >= q[0])[1]
-      else if (ev.e === 'scream') r.scream = 22; else if (ev.e === 'say') r.talk = { id: ev.p, until: r.n + 18 } },
+      else if (ev.e === 'scream') r.scream = 22; else if (ev.e === 'say') r.talk = { id: ev.p, until: r.n + 18 }; else if (ev.e === 'sit' && ev.first !== false) r.say = r.n + 60 },
     style: null,
     dispose() { hair.dispose(); for (const m of own) m.dispose(); fx.arc?.geometry.dispose(); fx.water?.geometry.dispose(); fx.water?.dispose?.(); fx.bubble?.geometry.dispose(); fx.rings?.forEach(m => m.geometry.dispose()); group.removeFromParent() } }
   seatNow(true); return api

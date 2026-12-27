@@ -2,7 +2,7 @@
 // The same file is its own worker: it bakes the recipes in the background, so the game never stutters.
 import { dice, clamp, dB, Svf, put, edges, loop, loud, peak, filt, room, song, sting } from './music.js'
 import { speak, count, VOICE } from './babble.js'
-import { SEAT_HEAD, MIRROR, PLACES } from './data.js'
+import { SEAT_HEAD, MIRROR, PLACES, wishNo } from './data.js'
 
 // ---------- the bench: what every recipe is built from ----------
 function bench(sr, r) {
@@ -233,6 +233,8 @@ export function makeAudio(opts = {}) {
   // ---- speech of the customers. Nobody talks twice within twelve seconds
   const LIFT = { banshee: .8 }
   function line(id, kind, mood, pos, at = 0) { const m = guest(id); if (now + at - (m.said ?? -99) < 12 || !count(kind, mood)) return false; const n = m.n = ((m.n ?? (rnd() * 5 | 0)) + 1) % count(kind, mood), s = need({ who: kind, mood, n }); if (!s) return false; const v = voice(s, { pos, at, prio: 7, g: (S.sleeper ? .5 : 1) * (LIFT[kind] || 1), wet: 1.2 }); if (v) { m.said = now + at; S.line = now + at + s.len } return !!v }
+  // he sits down: hello, then what he wants, as one speech
+  function tell(id, kind, n, pos, at) { const m = guest(id), a = line(id, kind, 'arrive', pos, at), s = need({ who: kind, mood: 'wish', n }); if (!s || !a && now + at - (m.said ?? -99) < 12) return; const t = a ? S.line - now + .25 : at, v = voice(s, { pos, at: t, prio: 7, g: (S.sleeper ? .5 : 1) * (LIFT[kind] || 1), wet: 1.2 }); if (v) { if (!a) m.said = now + t; S.line = now + t + s.len } }
   const guest = id => { let m = S.guests.get(id); if (!m) S.guests.set(id, m = { next: {}, pos: [0, SEAT_HEAD, -1.3] }); return m }
   const due = (m, k, a, b) => { if (!(now >= (m.next[k] ?? 0))) return false; const first = m.next[k] === undefined; m.next[k] = now + R(a, b) * (first ? .5 : 1); return !first || a < 1 }
   const head = g => [g.x, g.st === 'sit' ? SEAT_HEAD : 1.6, g.z], near = (p, s) => [p[0] + R(-s, s), p[1] + R(-s, s), p[2] + R(-s, s)]
@@ -299,8 +301,8 @@ export function makeAudio(opts = {}) {
   function event(e, st, me) {
     if (!N || !e) return; now = ctx.currentTime; const g = e.g !== undefined && e.g !== null ? st.guests.find(q => q.id === e.g) : null, m = g || S.guests.has(e.g) ? guest(e.g) : null, kind = e.kind || g?.kind || m?.kind, at = g ? head(g) : m?.pos || [0, SEAT_HEAD, -1.3], pl = st.players[e.by ?? e.p], pp = pl ? [pl.x, 1.4, pl.z] : at
     switch (e.e) {
-      case 'arrive': play('doorbell', { pos: AT.door, prio: 7 }); for (const w of ['arrive', 'happy', 'unhappy', 'wait']) for (let n = 0; n < count(e.kind, w); n++) need({ who: e.kind, mood: w, n }); guest(e.g).kind = e.kind; break
-      case 'sit': play('sit', { pos: [at[0], .6, at[2]], g: kind === 'nana' ? .4 : 1, prio: 4 }); if (e.first !== false) line(e.g, kind, 'arrive', () => guest(e.g).pos, .7); break
+      case 'arrive': play('doorbell', { pos: AT.door, prio: 7 }); need({ who: e.kind, mood: 'wish', n: wishNo({ id: e.g, kind: e.kind }) }); for (const w of ['arrive', 'happy', 'unhappy', 'wait']) for (let n = 0; n < count(e.kind, w); n++) need({ who: e.kind, mood: w, n }); guest(e.g).kind = e.kind; break
+      case 'sit': play('sit', { pos: [at[0], .6, at[2]], g: kind === 'nana' ? .4 : 1, prio: 4 }); if (e.first !== false) tell(e.g, kind, wishNo({ id: e.g, kind }), () => guest(e.g).pos, .7); break
       case 'cut': if (e.tool === 'tonic') play('tonic', { pos: at, prio: 6 }); else { play('snip', { pos: at, prio: 8 }); play('tuft', { pos: [at[0] + R(-.3, .3), .05, at[2] + R(-.3, .3)], at: .34, g: 1.3, prio: 1 }) } break
       case 'color': play('spray', { pos: at, prio: 7 }); break
       case 'puff': if (e.by) heat(e.by); play('puff', { pos: at, at: .12, prio: 4 }); break

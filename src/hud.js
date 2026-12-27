@@ -1,6 +1,6 @@
 // Everything on the screen while the night runs, plus the small drawings (faces, icons) the menus share.
 // hud(state, myId, aim, { hold 0..1, pad, free }) comes every frame, so the page is only touched when a value changes.
-import { MONSTERS, KINDS, LOOKS, COLORS, CHAIRS, TOOLS, WORDS, NIGHTS, OVERTIME, SOLO, REVIVE, EYE, SLOTS } from './data.js'
+import { MONSTERS, KINDS, LOOKS, COLORS, CHAIRS, TOOLS, WORDS, NIGHTS, OVERTIME, SOLO, REVIVE, EYE, SLOTS, SEAT_HEAD, wishOf } from './data.js'
 import { T, tr, has, onLang } from './lang.js'
 import { LEARN, VERDICT, line, place, partOf, paintFor, rightParts, inBack } from './guide.js'
 
@@ -85,6 +85,7 @@ const HTML = `
   <div class="h-money"><p class="h-tips"><span data-r="tipsT"></span><b data-r="tips"></b></p><div class="h-combs" data-r="combs"></div><p class="h-snd" data-r="snd" hidden></p></div>
   <div class="h-tickets" data-r="tickets"></div>
   <div class="h-aim" data-r="aim"><svg class="h-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><circle data-r="ring" cx="32" cy="32" r="26" pathLength="100" stroke-dasharray="0 100"/></svg><i class="h-dot"></i><p data-r="aimT"></p><p class="h-aim2" data-r="aim2"></p><p class="h-aim3" data-r="aim3"></p></div>
+  <div class="h-bubs" data-r="bubs"></div>
   <div class="h-wish" data-r="wish" hidden><h3 data-r="wishT"></h3><canvas data-r="wishC" width="640" height="400"></canvas><p data-r="wishN"></p><i class="h-parts"><i data-r="wishB"></i></i></div>
   <div class="h-toast" data-r="toast" role="status"></div>
   <div class="h-friends" data-r="friends"></div>
@@ -98,7 +99,7 @@ const HTML = `
 
 export function makeHud(root, { save, sound = () => { } }) {
   root.innerHTML = HTML; const R = {}; for (const e of root.querySelectorAll('[data-r]')) R[e.dataset.r] = e
-  let st = null, me = null, my = '', pad = false, told = new Set(save.get('told', [])), queue = [], card = null, notes = [], pings = [], talk = {}, says = {}, tickets = new Map(), numbers = new Map(), match = null, toastT = 0, listOn = false, dists = {}, lastStrikes = 0, padWas = false, learned = save.get('learned', 0), happy = new Set(save.get('done', [])), jobTold = false, wishKey = ''
+  let st = null, me = null, my = '', pad = false, told = new Set(save.get('told', [])), queue = [], card = null, notes = [], pings = [], talk = {}, says = {}, bubs = [], bubT = 0, tickets = new Map(), numbers = new Map(), match = null, toastT = 0, listOn = false, dists = {}, lastStrikes = 0, padWas = false, learned = save.get('learned', 0), happy = new Set(save.get('done', [])), jobTold = false, wishKey = ''
   const now = () => performance.now() / 1000
   const txt = (e, v) => { if (e.$t !== v) { e.$t = v; e.textContent = v } }, html = (e, v) => { if (e.$h !== v) { e.$h = v; e.innerHTML = v } }, css = (e, k, v) => { const c = e.$c ||= {}; if (c[k] !== v) { c[k] = v; e.style.setProperty(k, v) } }
   const cls = (e, k, on) => { const c = e.$k ||= {}; on = !!on; if (c[k] !== on) { c[k] = on; e.classList.toggle(k, on) } }, hide = (e, on) => { on = !!on; if (e.$d !== on) { e.$d = on; e.hidden = on } }
@@ -108,7 +109,7 @@ export function makeHud(root, { save, sound = () => { } }) {
   const learning = () => { const m = save.settings.guide, g = st?.guests?.find(g => g.id === st.who); return m === 'always' || m !== 'off' && (learned < LEARN || !!g && !happy.has(g.kind)) }
   const nameOf = id => st?.players?.[id]?.name || tr('A friend')
 
-  function reset() { queue = []; card = null; hide(R.card, true); notes.forEach(n => n.el.remove()); notes = []; pings.forEach(n => n.el.remove()); pings = []; tickets.forEach(t => t.el.remove()); tickets.clear(); numbers.clear(); says = {}; dists = {}; lastStrikes = 0; hide(R.toast, true) }
+  function reset() { queue = []; card = null; hide(R.card, true); notes.forEach(n => n.el.remove()); notes = []; pings.forEach(n => n.el.remove()); pings = []; bubs.forEach(n => n.el.remove()); bubs = []; tickets.forEach(t => t.el.remove()); tickets.clear(); numbers.clear(); says = {}; dists = {}; lastStrikes = 0; hide(R.toast, true) }
   // the words that are written once and not every frame. Tickets come back by themselves in the next frame
   function fixed() { txt(R.tipsT, tr('Tips')); [...R.words.children].forEach((e, i) => { e.lastChild.textContent = tr(WORDS[i]) }); [...R.dyes.children].forEach((e, i) => { e.lastChild.textContent = tr(COLORS[i + 1].name) }); tickets.forEach(t => t.el.remove()); tickets.clear(); wishKey = ''; if (card) R.card.innerHTML = cardHtml(card.k) }
   fixed(); onLang(fixed)
@@ -125,7 +126,7 @@ export function makeHud(root, { save, sound = () => { } }) {
     if (card && t > card.end) closeCard()
   }
   const cardHtml = k => { if (k === 'job') return jobCard(Object.keys(st.players).length > 1); const m = MONSTERS[k]; return `<div class="h-cardF">${face(k)}</div><span class="h-cardN">${tr('New customer')}</span><h2>${esc(tr(m.name))}</h2><p class="h-cardR">${esc(tr(m.rule))}</p><p>${esc(tr(m.long))}</p><footer>${key('read', pad)}<span>${tr('Got it')}</span><i class="h-bar"><i></i></i></footer>` }
-  const jobCard = team => `<h2>${tr('Your job tonight')}</h2><ol><li>${icon('eye')}<b>${tr('See the card')}</b><span>${tr(team ? 'One of you goes to the back room. The card there shows the haircut the customer wants.' : 'The card in the back room shows the haircut the customer wants. It never leaves that room.')}</span></li><li>${icon('scissors')}<b>${tr('Cut the same')}</b><span>${tr(team ? 'The other one cuts. Shout what you see on the card: left, right, shorter.' : 'Go to the chair and cut until the hair looks like the card.')}</span></li><li>${key('use', pad)}<b>${tr('Finish')}</b><span>${T('Hold {key} at the customer. Flash, photo, money.', { key: KEYS.use[pad ? 1 : 0] })}</span></li></ol><footer>${key('read', pad)}<span>${tr('Got it')}</span><i class="h-bar"><i></i></i></footer>`
+  const jobCard = team => `<h2>${tr('Your job tonight')}</h2><ol><li>${icon('eye')}<b>${tr('See the card')}</b><span>${tr(team ? 'Nobody understands the customers. One of you reads the translation in the back room.' : 'Nobody understands the customers. The translation hangs in the back room. Read it once.')}</span></li><li>${icon('scissors')}<b>${tr('Cut the same')}</b><span>${tr(team ? 'The other one cuts. Shout what you see on the card: left, right, shorter.' : 'Go to the chair and cut until the hair looks like the card.')}</span></li><li>${key('use', pad)}<b>${tr('Finish')}</b><span>${T('Hold {key} at the customer. Flash, photo, money.', { key: KEYS.use[pad ? 1 : 0] })}</span></li></ol><footer>${key('read', pad)}<span>${tr('Got it')}</span><i class="h-bar"><i></i></i></footer>`
   function closeCard() { if (!card) return false; card = null; hide(R.card, true); return true }
 
   // ---------- one ticket per customer ----------
@@ -147,7 +148,7 @@ export function makeHud(root, { save, sound = () => { } }) {
     const w = root.clientWidth, h = root.clientHeight, f = Math.tan((save.settings.fov || 78) * Math.PI / 360) * .75, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), sp = Math.sin(me.pitch || 0), cp = Math.cos(me.pitch || 0)
     const dx = p.x - me.x, dy = (p.y ?? 1) - EYE, dz = p.z - me.z, r = dx * cy - dz * sy, fw = -dx * sy - dz * cy, u = dy * cp - fw * sp, d = fw * cp + dy * sp
     let x = d > .05 ? r / d / f * h / w : Math.sign(r || 1) * 9, y = d > .05 ? u / d / f : 0; const side = Math.abs(x) > .9, out = side || Math.abs(y) > .84; if (out) { x = clamp(x, -.9, .9); y = clamp(y, -.6, .6); if (side && free !== null && x < 0) y = free; if (side && right !== null && x >= 0) y = right }
-    return { x, out, side, at: `translate(${((x + 1) / 2 * w).toFixed(1)}px,${((1 - y) / 2 * h).toFixed(1)}px)` } }
+    const px = (x + 1) / 2 * w, py = (1 - y) / 2 * h; return { x, out, side, px, py, at: `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)` } }
   function movePings(t) {
     pings = pings.filter(g => { if (t > g.t) g.el.remove(); return t <= g.t }); if (!me) return
     for (const g of pings) { const q = spot(g.p); cls(g.el, 'out', q.out); cls(g.el, 'left', q.x < 0); g.el.style.transform = q.at } }
@@ -166,6 +167,13 @@ export function makeHud(root, { save, sound = () => { } }) {
     const k = g.id + '|' + g.style + '|' + g.slot; if (k !== wishKey && pic) { wishKey = k; const c = R.wishC.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(pic, 0, 0, 640, 400) }
     const n = g.kind === 'death' ? 0 : rightParts(g.hair, g.style), all = SLOTS.length; txt(R.wishT, T('{g} wants this', { g: MONSTERS[g.kind].name })); txt(R.wishN, g.kind === 'death' ? g.score >= 1 ? tr('Done. Leave the other two alone') : T('Cut only the red hair: {s}', { s: SLOTS[g.slot]?.name }) :      // the picture shows his face, the player stands behind him
       T('{n} of {m} parts are right', { n, m: all })); css(R.wishB, 'width', (n / all * 100).toFixed(1) + '%') }
+
+  // ---------- what a customer says when he sits down, in his own language. The words mean something only on the note in the back room ----------
+  function bubble(e) { const w = wishOf({ id: e.g, kind: e.kind }); if (!w || bubs.some(b => b.g === e.g)) return; const el = document.createElement('p'); el.className = 'h-bub'; el.textContent = w[0]; el.hidden = true; R.bubs.append(el); bubs.push({ el, g: e.g, left: 5.5, end: now() + 14 }) }
+  // it waits a moment for a player who looks somewhere else, but not for ever. Once the card was read it is gone, so it never covers the hair while you cut
+  function moveBubs(t) { const dt = Math.min(.2, t - (bubT || t)); bubT = t; bubs = bubs.filter(b => { const g = st.guests.find(g => g.id === b.g && g.st === 'sit'); if (!g || g.known || t > b.end || b.left <= 0) { b.el.remove(); return false }
+    const q = me && spot({ x: g.x, y: SEAT_HEAD + .42, z: g.z }), off = !q || !(root.clientWidth > 0) || q.side || me.down || inBack(me) || card?.k === 'job' || listOn; hide(b.el, off); if (off) return true; b.left -= dt
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), half = b.el.offsetWidth / 2, w = root.clientWidth, by = Math.max(q.py, 9 * rem + b.el.offsetHeight), tk = R.tickets.getBoundingClientRect(), o = root.getBoundingClientRect(), free = tk.width && by - b.el.offsetHeight < tk.bottom - o.top + rem ? tk.right - o.left : 0; b.el.style.transform = `translate(${clamp(q.px, free + half + rem, w - half - rem).toFixed(1)}px,${by.toFixed(1)}px) translate(-50%,-100%)`; return true }) }
 
   // ---------- friends: who talks, who is down ----------
   function friends(t) {
@@ -214,7 +222,7 @@ export function makeHud(root, { save, sound = () => { } }) {
     const tool = TOOLS[me?.tool] ? me.tool : 'scissors'; html(R.toolI, icon(tool)); txt(R.toolN, tr(TOOLS[tool].name)); hide(R.dyes, tool !== 'dye'); if (tool === 'dye') { const w = st.guests.find(g => g.id === st.who && g.known), want = st.solo && save.settings.guide !== 'off' && w ? paintFor(w.hair, w.style, me.dye) : 0; [...R.dyes.children].forEach((e, i) => { cls(e, 'on', i + 1 === me.dye); cls(e, 'want', i + 1 === want && want !== me.dye) }) }
     hide(R.snd, !save.settings.muted); if (save.settings.muted) html(R.snd, `${icon('soundoff')}<span>${tr('Sound off')}</span>${pad ? '' : key('sound')}`)      // on the pad every button has a job in the salon, there the break has the switch
     html(R.keys, tool === 'dye' ? `${key('color', pad)}<span>${tr('next colour')}</span>` : `${key('list', pad)}<span>${tr('rules')}</span>`)
-    const many = Object.keys(st.players).length > 1; hide(R.words, !many || save.settings.voiceMode === 'open' && !pad || me?.down); friends(t); down(); movePings(t); arrow(aim, full); wish(aim, x)
+    const many = Object.keys(st.players).length > 1; hide(R.words, !many || save.settings.voiceMode === 'open' && !pad || me?.down); friends(t); down(); movePings(t); moveBubs(t); arrow(aim, full); wish(aim, x)
     notes = notes.filter(q => { if (t > q.t) q.el.remove(); return t <= q.t })
     if (pad && card) { const b = [...(navigator.getGamepads?.() || [])].some(q => q?.buttons?.[1]?.pressed); if (b && !padWas) closeCard(); padWas = b }
   }
@@ -227,7 +235,7 @@ export function makeHud(root, { save, sound = () => { } }) {
     else if (e.e === 'down' && e.p !== my) note(`<b>${esc(T('{name} is down.', { name: nameOf(e.p) }))}</b> ${T('Hold {key} next to them for {n} s.', { key: KEYS.use[pad ? 1 : 0], n: REVIVE })}`, 'bad', 3.6)
     else if (e.e === 'up' && e.p !== my) note(`<b>${esc(T('{name} is back.', { name: nameOf(e.p) }))}</b>`, 'paid')
     else if (e.e === 'loose') note(`<b>${esc(T('{g} left the chair.', { g: MONSTERS[e.kind || st.guests.find(g => g.id === e.g)?.kind]?.name || 'Somebody' }))}</b>`, 'bad')
-    else if (e.e === 'ping') ping(e) }
+    else if (e.e === 'ping') ping(e); else if (e.e === 'sit' && e.first !== false) bubble(e) }
   addEventListener('keydown', e => { if (card && e.code === 'Space' && !root.hidden && !/^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) { e.preventDefault(); closeCard() } })
   return { frame, event, toast, word, reset, voice: l => { talk = l && typeof l === 'object' ? l : {} }, list(on) { listOn = !!on; hide(R.list, !on); cls(root, 'listing', on) }, get players() { return st?.players || {} }, get me() { return my }, get clock() { return st?.clock }, get card() { return card?.k || null }, get learning() { return learning() } }
 }

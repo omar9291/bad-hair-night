@@ -1,7 +1,7 @@
 // BAD HAIR NIGHT: every shared number and table. Pure data, no imports, runs in Node and in the browser.
 // Units: metres, seconds, radians. y is up. The street door is at +z, the mirror side at -z, the back room at +x.
 
-export const VERSION = '0.1.6'
+export const VERSION = '0.1.7'
 export const TICK = 1 / 20            // the host simulates 20 steps a second
 export const PUPPET_FPS = 12          // characters move in stop-motion steps
 
@@ -80,6 +80,21 @@ export const MONSTERS = {
   banshee: { name: 'Sleeping Sheila', hair: '#8c86a8', skin: '#b9b4c9', patience: 120, tip: 85, rule: 'Quiet. Do not wake her.', long: 'She hears your real microphone, running steps and the dryer. Whisper.', wake: 3.2, calm: .55, radius: 6 },
   death: { name: 'Mister D.', hair: '#efe9dc', skin: '#e9e2d0', patience: 100, tip: 300, rule: 'Three hairs. Cut exactly the one on his card.', long: 'Nobody gets up again while he sits here. Do not cut the wrong one.', slots: [3, 4, 5] } }
 export const KINDS = Object.keys(MONSTERS)
+
+// What a customer says when he sits down, in his own language (it stands in the speech bubble, nobody translates it there), and what it means (only on the note under the light box in the back room). {h} = "like" of the haircut.
+// The same number in the list is the same line in VOICE.wish of babble.js, that is how it sounds.
+export const WISHES = {
+  frank: [['Hurrg. Bondo kopp. Grumbo soo!', 'Frank want look like {h}. Frank brings head.'], ['Mmm. Hurra nok bonk. Bonk bonk!', 'Last hairdresser was lightning. Now like {h}, please.']],
+  medusa: [['Darliss, sublimissa! Tsa tsa, flerissas?', 'Darling, make me look like {h}. And do not stare.'], ['Sso. Sse sneeks, bellissa, alooo!', 'My snakes have voted. We want to look like {h}.']],
+  count: [['Vorotaru! Frisuura magnifiku, blä!', 'Four hundred years the same hair. Now like {h}!'], ['Tsimba, tsimba. Vlad kapilaaru!', 'I want to look like {h}. No mirror, I trust you.']],
+  wolf: [['Arf! Haro haro, wuff ruff! Jap!', 'Me! Me! Make me look like {h}! Then a treat!'], ['Ruuf? Fellox ab, hej hej, awuuu!', 'Like {h}, please. And no word to my vet.']],
+  nana: [['Juhuu, dirix. Lavli lokkix, ja jaa?', 'Make me look like {h}, dearie, as in 1874.'], ['Oooh maj. Soo dark, nana frisi!', 'I want to look like {h}, as at my funeral. Everybody cried.']],
+  doll: [['Ma. Ma. Pli. Dol. Li. Schik. Schak.', 'I want to look like {h}. Then we play. For ever.'], ['He. Lo. Kopp. Ab. Ne. Haar. Ab.', 'Like {h}, please. Do not blink.']],
+  bog: [['Bluub. Glorp schlick, bloblob!', 'Like {h}, but dry. I have never been dry.'], ['Glub glub. Algox wegg, bloop.', 'Take the frogs out and make me look like {h}.']],
+  banshee: [['Haaah. Zzz. Loki. Pudin. Mjaam.', 'Zzz. Like {h}. Zzz. With pudding.'], ['Mmm. Nix weck. Friis. Zzz.', 'Zzz. Make me look like {h}. Do not wake me.']],
+  death: [['Tik. Tok. Nul. Haar.', 'One hair. The red one. I am counting.'], ['Bald. Tajm. Schnipp.', 'One hair, the red one. Then we can all go.']] }
+// which of his lines this customer says. It hangs on his number, so everybody in the room hears, sees and reads the same one
+export const wishNo = g => (g.id | 0) % (WISHES[g.kind]?.length || 1), wishOf = g => WISHES[g.kind]?.[wishNo(g)] || null
 
 // ---------- nights: [seconds after opening, kind, hardest style] ----------
 // pace: smaller = monsters act up faster. wait: patience factor of the night. Tuned as one set with tools/balance.mjs, change them together

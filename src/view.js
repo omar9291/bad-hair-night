@@ -122,7 +122,7 @@ export async function makeView(canvas, { onProgress = () => { } } = {}) {
   // the number of the settings means the width of a 4:3 picture, wider screens show more at the sides
   function lens() { camera.aspect = W / HH; const f = mode === 'title' ? 52 : fov; camera.fov = 2 * Math.atan(Math.tan(f * Math.PI / 360) * .75) * 180 / Math.PI; camera.updateProjectionMatrix() }
   // every change in the settings comes through here, so the same quality again must not cost anything
-  view.resize = () => size(); view.setQuality = q => { q = typeof q === 'number' ? ['low', 'mid', 'high'][q] || 'auto' : q in FIXED ? q : 'auto'; if (q === quality) return; quality = q; A.detail?.(q); auto.reset(auto.i); W = 0; size() }; view.setFlash = on => { dazzle = on !== false }; view.setSens = v => { P.sens = clamp(+v || 1, .05, 10) }; view.setFov = v => { fov = clamp(+v || 78, 50, 110); if (W) lens() }; view.setBob = v => { P.bob = v ? 1 : 0 }
+  view.resize = () => size(); view.setQuality = q => { q = typeof q === 'number' ? ['low', 'mid', 'high'][q] || 'auto' : q in FIXED ? q : 'auto'; if (q === quality) return; quality = q; A.detail?.(q); auto.reset(auto.i); W = 0; size() }; view.setSigns = on => { world.showSigns = on !== false }; view.setFlash = on => { dazzle = on !== false }; view.setSens = v => { P.sens = clamp(+v || 1, .05, 10) }; view.setFov = v => { fov = clamp(+v || 78, 50, 110); if (W) lens() }; view.setBob = v => { P.bob = v ? 1 : 0 }
   addEventListener('resize', size)
 
   // ---------- one picture ----------

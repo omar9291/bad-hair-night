@@ -35,7 +35,10 @@ function gate(then) {
   then()
 }
 async function host() { try { G.solo = false; mode('wait'); ui.show('wait', { text: 'Opening your salon.' }); s.setMe(me()); s.setSave(progress()); await s.host(); if (G.mode === 'wait') room() } catch (e) { fail(e) } }
-async function join(code) { try { G.solo = false; mode('wait'); ui.show('wait', { text: 'Looking for the salon ' + code + '.' }); s.setMe(me()); await s.join(code, t => G.mode === 'wait' && ui.show('wait', { text: t })); if (G.mode === 'wait') s.state && s.state.phase === 'open' ? play() : room() } catch (e) { if (G.mode === 'wait' && e?.code !== 'stopped') fail(e) } }
+async function join(code) { try { G.solo = false; mode('wait'); ui.show('wait', { text: 'Looking for the salon ' + code + '.' }); s.setMe(me()); await s.join(code, t => G.mode === 'wait' && ui.show('wait', { text: t })); if (G.mode === 'wait') s.state && s.state.phase === 'open' ? play() : room() } catch (e) {
+  // the host has another version: when his is the newer one, this game gets it and comes back by itself
+  if (G.mode === 'wait' && e?.code === 'version' && window.__update) { ui.show('wait', { text: 'Looking for a new version.' }); if (await window.__update.fresh(code).catch(() => false)) return }
+  if (G.mode === 'wait' && e?.code !== 'stopped') fail(e) } }
 function solo() { G.solo = true; s.setMe({ ...me(), ready: true }); s.setSave(progress()); s.solo(); room() }
 const ON = {
   solo: () => gate(solo), host: () => gate(host), join: c => gate(() => join(c)), leave: title, title, quit: () => window.deadends?.quit?.(),
@@ -48,7 +51,7 @@ const ON = {
   back: () => { if (G.mode === 'error') return (G.after || title)(); const b = G.back; G.back = null; if (b?.[0] === 'pause' || b?.[0] === 'play') { mode('play'); pause() } else if (b?.[0] === 'room') room(); else title() },
   set: o => { const was = set.voiceMode; Object.assign(set, o); save.set('settings', { ...set }); apply(); if (was === 'off' && set.voiceMode !== 'off' && s.lobby && !G.solo) ON.mic(true) }, sound: n => audio.ui(n), mute: v => s.voice?.muteFriend?.(v.id, v.on), volume: v => s.voice?.volume?.(v.id, v.v) }
 // muted silences only the game. The friends keep their own volume, so everybody can still talk
-function apply() { audio.volume({ master: set.muted ? 0 : set.master, music: set.music, voice: set.voice }); view.setSens(set.sens); view.setFov(set.fov); view.setQuality(set.quality); view.setBob?.(set.bob); view.setFlash?.(set.flash); s.voice?.mode?.(set.voiceMode); s.voice?.master?.(set.voice * set.master) }
+function apply() { audio.volume({ master: set.muted ? 0 : set.master, music: set.music, voice: set.voice }); view.setSens(set.sens); view.setFov(set.fov); view.setQuality(set.quality); view.setBob?.(set.bob); view.setFlash?.(set.flash); view.setSigns?.(set.guide !== 'off'); s.voice?.mode?.(set.voiceMode); s.voice?.master?.(set.voice * set.master) }
 
 // ---------- what a button means in the salon ----------
 const say = r => { if (r && r.ok === false && r.why) ui.toast(r.why) }
