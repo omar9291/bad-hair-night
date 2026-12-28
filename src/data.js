@@ -1,7 +1,7 @@
 // BAD HAIR NIGHT: every shared number and table. Pure data, no imports, runs in Node and in the browser.
 // Units: metres, seconds, radians. y is up. The street door is at +z, the mirror side at -z, the back room at +x.
 
-export const VERSION = '0.1.10'
+export const VERSION = '0.1.13'
 export const TICK = 1 / 20            // the host simulates 20 steps a second
 export const PUPPET_FPS = 12          // poses per second. Every picture in between is drawn (ctx.k)
 

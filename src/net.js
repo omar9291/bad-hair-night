@@ -4,7 +4,7 @@
 // The broker only relays messages in the exact PeerJS shapes, so the handshake uses them.
 import { makeLine, canRelay } from './relay.js'
 const BROKER = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4', PREFIX = 'deadends1-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-export const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]   // no free relay for direct lines exists any more, relay.js steps in instead
+export const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }]   // one is enough, every further one also learns the IP address of each player. No free relay for direct lines exists any more, relay.js steps in instead
 const rnd = n => { const a = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const v of a) s += ABC[v % 32]; return s }
 export const cleanCode = s => [...String(s || '').toUpperCase()].filter(c => ABC.includes(c)).join('').slice(0, 5)
 export const newCode = () => rnd(5), newId = () => rnd(20)

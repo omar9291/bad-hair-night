@@ -23,6 +23,14 @@ const QUOTES = {
   nana: ['So pretty, I could die again.', 'Very nice, dear. Nobody will see it anyway.', 'In my days we had scissors.'], doll: ['Now I blink on purpose.', 'I will watch you only a little.', 'I will visit you. At night.'],
   bog: ['Dry for the first time since 1802.', 'It drips less. Thank you.', 'The swamp was quieter and cheaper.'], banshee: ['I slept like a stone. Nice hair, too.', 'Zzz. Fine. Zzz.', 'I had a bad dream and it is on my head.'], death: ['Two hairs. Neat. See you much later.', 'Two hairs. It will do.', 'We should talk about your future.'] }
 
+// where to press, for each kind of browser: [[what, where], ...], and a line below
+const INSTALL = {
+  ios: [[['Tap Share.', 'The square with the arrow. In newer versions it hides behind the three dots.'], ['Add to Home Screen.', 'Scroll down in the list until you see it.'], ['Tap Add.', 'The game now has its own icon and the whole screen.']], 'Nothing in the list? Open this page in Safari. The app begins with an empty save, your stars stay in the browser.'],
+  mac: [[['Open the File menu.', 'At the top of the screen, next to Safari.'], ['Add to Dock.', 'Needs macOS 14 or newer.'], ['Press Add.', 'The game now has its own icon and its own window.']], 'The app begins with an empty save, your stars stay in the browser.'],
+  android: [[['Open the menu of the browser.', 'The three dots or lines.'], ['Install, or Add to Home screen.', 'The name depends on the browser.'], ['Say yes.', 'The game now has its own icon and the whole screen.']], 'Nothing in the menu? Open this page in Chrome. Maybe the game is installed already, then look among your apps.'],
+  firefox: [[['Copy the address of this page.', 'Firefox on a computer often cannot install games.'], ['Open it in another browser.', 'Chrome, Edge or Safari can do it.'], ['Press Install the game there.', 'It takes a few seconds.']], 'You can also just keep playing here.'],
+  chrome: [[['Look at the address bar.', 'At its right end is a small picture of a screen with an arrow.'], ['Press it.', 'If it is missing, look for Install in the menu of the browser.'], ['Press Install.', 'The game now has its own icon and its own window.']], 'Nothing there? Maybe the game is installed already, then look among your apps. If not, use Chrome or Edge.'] }
+
 // ---------- screens: data in, HTML out ----------
 const S = {
   load: d => `<div class="ld"><div class="ld-pole"><i></i></div><p>${esc(tr(d.text || 'Sharpening scissors'))}</p><i class="h-bar"><i style="width:${Math.round(clamp(d.k || 0) * 100)}%"></i></i></div>`,
@@ -33,9 +41,13 @@ const S = {
     <div class="tt-left"><h1 class="neon"><span class="sr">BAD HAIR NIGHT</span>${['BAD HAIR', 'NIGHT'].map((w, j) => `<span aria-hidden="true" class="neon-w">${[...w].map((ch, i) => ch === ' ' ? '<b></b>' : `<i class="n${j}${i}" data-c="${ch}">${ch}</i>`).join('')}</span>`).join('')}</h1>
     <nav class="tt-board" aria-label="${tr('Main menu')}">${row('host', 'PLAY WITH FRIENDS', tr('2 to 4'), true)}${row('solo', 'PLAY ALONE', tr('no witnesses'))}
       <form class="tt-row tt-join" data-form="join">${letters(tr('JOIN'))}<input data-in="code" name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${tr('CODE')}" aria-label="${tr('Room code, five letters')}" value="${esc(u.code)}"><button type="submit" class="tt-go" data-do="joincode">${tr('GO')}</button></form>
-      ${row('settings', 'SETTINGS', '')}${row('help', 'HELP', T('{a} of {b} rules', { a: save.get('seen', []).length, b: KINDS.length }))}${d.desktop ? row('quit', 'QUIT', '') : ''}</nav></div>
-    <div class="tt-lang seg" role="radiogroup" aria-label="${tr('Language')}">${LANG.map(([v, t]) => `<button type="button" role="radio" lang="${v}" aria-checked="${getLang() === v}" data-do="pick" data-k="lang" data-v="${v}">${t}</button>`).join('')}</div>
-    <button type="button" class="tt-tag" data-do="rename">${stylist(d.look)}<span><small>${tr('Tonight on duty')}</small><b>${esc(d.name && save.get('name', '') ? d.name : tr('Write your name'))}</b></span></button>${snd('tt-snd', u)}<p class="tt-hint">${u.pad ? T('{k} choose', { k: key('fire', 1).replace('RT', 'A') }) : dev.touch ? navigator.standalone === false ? tr('Full screen: Share, then Add to Home Screen') : '' : tr('Arrow keys and Enter, or the mouse')}<span>${esc(d.version || '')}</span></p></div>` },
+      ${row('settings', 'SETTINGS', '')}${row('help', 'HELP', T('{a} of {b} rules', { a: save.get('seen', []).length, b: KINDS.length }))}${d.desktop ? row('quit', 'QUIT', '') : ''}</nav>${d.legal ? `<a class="tt-law" href="https://koproductions.de/${getLang() === 'de' ? 'impressum' : 'legal'}/" target="_blank" rel="noopener">${tr('Legal notice and privacy')}</a>` : ''}</div>
+    ${d.install ? `<button type="button" class="tt-inst" data-do="install">${icon('install')}<span>${tr('Install the game')}</span></button>` : ''}<div class="tt-lang seg" role="radiogroup" aria-label="${tr('Language')}">${LANG.map(([v, t]) => `<button type="button" role="radio" lang="${v}" aria-checked="${getLang() === v}" data-do="pick" data-k="lang" data-v="${v}">${t}</button>`).join('')}</div>
+    <button type="button" class="tt-tag" data-do="rename">${stylist(d.look)}<span><small>${tr('Tonight on duty')}</small><b>${esc(d.name && save.get('name', '') ? d.name : tr('Write your name'))}</b></span></button>${snd('tt-snd', u)}<p class="tt-hint">${u.pad ? T('{k} choose', { k: key('fire', 1).replace('RT', 'A') }) : dev.touch ? '' : tr('Arrow keys and Enter, or the mouse')}<span>${esc(d.version || '')}</span></p></div>` },
+
+  // only where the browser has no install window of its own (install.js)
+  install: d => { const [steps, foot] = INSTALL[d.how] || INSTALL.chrome
+    return `<div class="desk mc in"><section class="paper mc-p"><span class="mc-i">${icon('install')}</span><h2>${tr('Install the game')}</h2><ol class="hp-steps">${steps.map(([h, t]) => `<li><b>${tr(h)}</b> ${tr(t)}</li>`).join('')}</ol><p class="mc-no">${tr(foot)}</p><div class="acts">${btn('back', 'All right', { kind: 'main', first: true })}</div></section></div>` },
 
   name: (d, u) => `<div class="desk nm"><section class="paper nm-lic"><header><span>${tr('Night work permit')}</span><b>${T('No. {n}', { n: 1300 + u.look * 7 })}</b></header><div class="nm-pic">${stylist(u.look)}</div><form data-form="me"><label for="nm-in">${tr('Name of the stylist')}</label><input id="nm-in" data-in="name" data-first maxlength="14" autocomplete="off" spellcheck="false" value="${esc(u.name)}" placeholder="${esc(lookOf(u.look).name)}"><p>${tr('May cut, dye and dry the hair of anybody who walks in. Works at own risk.')}</p><span class="stamp nm-stamp">${tr('Approved')}</span></form></section>
     <section class="nm-pick"><h2 class="sign">${tr('Who are you tonight?')}</h2><div class="nm-row" role="radiogroup" aria-label="${tr('Stylist')}">${LOOKS.map(l => `<button type="button" class="nm-card" role="radio" aria-checked="${l.id === u.look}" data-do="look" data-v="${l.id}" style="--ap:${l.apron}">${stylist(l.id)}<b>${esc(l.name)}</b></button>`).join('')}</div>
@@ -118,7 +130,7 @@ export function makeUI({ on = () => { } } = {}) {
   // what the player does on a screen and nobody else needs to know
   const u = { code: '', name: '', look: 0, tab: 'book', page: 'job', copied: false, sure: false, talk: {}, vol: {}, muted: {}, pad: false, get players() { return hud.players }, get me() { return hud.me }, get clock() { return hud.clock } }
   const look = () => { setLang(save.settings.lang); document.documentElement.lang = getLang(); document.getElementById('view')?.setAttribute('aria-label', tr('The salon')); document.documentElement.classList.toggle('bigtext', !!save.settings.bigText); hudRoot.classList.toggle('chelp', !!save.settings.colorHelp) }
-  const focusables = () => [...root.querySelectorAll('button,input')].filter(e => !e.disabled && e.offsetParent !== null)
+  const focusables = () => [...root.querySelectorAll('button,input,a[href]')].filter(e => !e.disabled && e.offsetParent !== null)
   function draw(fresh) {
     const h = S[cur] ? S[cur](data, u) : ''; if (fresh) root.innerHTML = h; else { tpl.innerHTML = `<div>${h}</div>`; const b = tpl.content.firstChild; b.id = 'ui'; b.className = root.className; for (const { name, value } of root.attributes) b.setAttribute(name, value); morph(root, b) }
     // a text field with the focus opens the keyboard of an iPhone over half the screen, so there the finger decides
@@ -167,7 +179,7 @@ export function makeUI({ on = () => { } } = {}) {
     if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); if (performance.now() - lastSaid > 60) { lastSaid = performance.now(); sound('move') } }
   }
   const mode = k => { root.classList.toggle('keys', k); document.documentElement.classList.toggle('keys', k) }
-  function escape() { if (/^(settings|help|name|error)$/.test(cur)) { sound('back'); leave() } else if (cur === 'pause') tell('resume'); else if (cur === 'mic') DO.micno(); else if (cur === 'wait') tell('leave') }
+  function escape() { if (/^(settings|help|name|error|install)$/.test(cur)) { sound('back'); leave() } else if (cur === 'pause') tell('resume'); else if (cur === 'mic') DO.micno(); else if (cur === 'wait') tell('leave') }
   // runs before the game's own key handler, so a key never does two things
   addEventListener('keydown', e => {
     if (cur === 'play' || root.hidden) return; const D = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code], a = document.activeElement, field = a?.tagName === 'INPUT' && a.type !== 'range'; if (/^(Tab|Arrow|Enter|Space)/.test(e.code)) setPad(false), mode(true)

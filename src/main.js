@@ -7,6 +7,7 @@ import { dev } from './hud.js'
 import { makeAudio } from './audio.js'
 import { makeInput } from './input.js'
 import { save } from './save.js'
+import { canInstall, onInstalled, ask, how } from './install.js'
 import { T, setLang } from './lang.js'
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), canvas = $('#view'), set = save.settings; setLang(set.lang)
 const G = { mode: 'load', solo: false, photos: {}, seen: new Set(save.get('seen', [])), hold: null, back: null, match: null, micAsked: false, pending: null }
@@ -18,7 +19,10 @@ const link = code => (/^https?:$/.test(location.protocol) && !/^(localhost|127\.
 
 // ---------- screens ----------
 function mode(m) { G.mode = m; document.body.dataset.mode = m; if (m !== 'play') { input?.clear(); input?.unlock(); stopHold() } }
-function title() { s.leave(); G.solo = false; G.match = null; G.pending = null; mode('title'); view.stop(); view.title(0); ui.show('title', { ...me(), desktop: !!window.deadends?.quit, version: VERSION }); audio.scene?.('title') }
+// the link to the legal notice names Khaled, so it stands only on the page he runs (and on the own computer, for the tests)
+const LEGAL = /(^|\.)koproductions\.de$|^127\.0\.0\.1$/.test(location.hostname)
+function title() { s.leave(); G.solo = false; G.match = null; G.pending = null; mode('title'); view.stop(); view.title(0); ui.show('title', { ...me(), desktop: !!window.deadends?.quit, legal: LEGAL, install: canInstall(), version: VERSION }); audio.scene?.('title') }
+onInstalled(() => { if (G.mode === 'title' && /^(title|install)$/.test(ui.screen)) { title(); ui.toast('Installed. Look for Frank among your apps.') } })
 function room() { mode('room'); view.stop(); view.title(0); drawRoom(); audio.scene?.('title') }
 function drawRoom() { const l = s.lobby; if (l) ui.show('room', { ...l, me: s.id, isHost: s.isHost, solo: G.solo, link: l.code ? link(l.code) : '', ...(s.isHost ? progress() : {}) }) }
 function play() { mode('play'); s.pause?.(false); ui.show('play', {}); input.lock(); if (dev.touch) navigator.wakeLock?.request('screen').catch(() => { }) }     // who reads the card touches nothing for a while, the screen stays on
@@ -49,6 +53,7 @@ const ON = {
   buy: id => { s.buy(id); const l = s.lobby; if (s.isHost && l) { save.set('tips', l.tips); save.set('upgrades', l.upgrades) } drawRoom() },
   start: () => s.start(), again: () => s.isHost ? s.again() : 0, next: n => { if (!s.isHost) return; s.setNight(n); s.start() }, toroom: () => { if (s.isHost) s.toLobby(); room() },
   resume: () => play(), help: () => { G.back = [G.mode, ui.screen]; mode(G.mode === 'play' ? 'pause' : G.mode); ui.show('help', { seen: [...G.seen] }) }, settings: () => { G.back = [G.mode, ui.screen]; ui.show('settings', { ...set }) },
+  install: async () => { if (!await ask()) ui.show('install', { how: how() }) },
   back: () => { if (G.mode === 'error') return (G.after || title)(); const b = G.back; G.back = null; if (b?.[0] === 'pause' || b?.[0] === 'play') { mode('play'); pause() } else if (b?.[0] === 'room') room(); else title() },
   set: o => { const was = set.voiceMode; Object.assign(set, o); save.set('settings', { ...set }); apply(); if (was === 'off' && set.voiceMode !== 'off' && s.lobby && !G.solo) ON.mic(true) }, sound: n => audio.ui(n), mute: v => s.voice?.muteFriend?.(v.id, v.on), volume: v => s.voice?.volume?.(v.id, v.v) }
 // muted silences only the game. The friends keep their own volume, so everybody can still talk
